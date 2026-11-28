@@ -1,0 +1,2541 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artifacts of Attack: A Design Thinking Approach to Understanding Drones</title>
+  <!-- Google Fonts: Orbitron & Rajdhani for Aerospace/Technical Headings, Inter for clean encyclopedia prose -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@500;600;700;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* ==========================================================================
+       1. LIGHT AEROSPACE HUD DESIGN TOKENS & VARIABLES
+       ========================================================================== */
+    :root {
+      --bg-primary: #F4F7FB;          /* Crisp daylight aerospace canvas */
+      --bg-surface: #FFFFFF;          /* Elevated white card & infobox surface */
+      --bg-surface-alt: #EBF1F8;      /* Secondary table header / subtle slate surface */
+      --accent-cyan: #0284C7;         /* Deep aerospace cyan-blue */
+      --accent-cyan-dark: #0369A1;    /* High-contrast hover cyan-blue */
+      --accent-cyan-dim: rgba(2, 132, 199, 0.10);
+      --accent-amber: #D97706;        /* Warm technical amber */
+      --accent-amber-dim: rgba(217, 119, 6, 0.12);
+      --text-primary: #0F172A;        /* High-contrast dark slate prose */
+      --text-secondary: #334155;      /* Body copy slate */
+      --text-muted: #475569;          /* Muted metadata & captions */
+      --border-hud: rgba(2, 132, 199, 0.24);
+      --grid-line: rgba(2, 132, 199, 0.065);
+
+      --font-display: 'Orbitron', sans-serif;
+      --font-hud: 'Rajdhani', sans-serif;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    /* ==========================================================================
+       2. BASE STYLES & DAYLIGHT TELEMETRY GRID OVERLAY
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      line-height: 1.72;
+      overflow-x: hidden;
+      /* Subtle technical blueprint grid */
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+
+    h1, h2, .font-display {
+      font-family: var(--font-display);
+      letter-spacing: 0.03em;
+    }
+
+    h3, h4, .font-hud {
+      font-family: var(--font-hud);
+      letter-spacing: 0.04em;
+    }
+
+    /* Custom Light Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #E2E8F0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94A3B8;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--accent-cyan);
+    }
+
+    /* ==========================================================================
+       3. LIGHT HUD VISUAL LANGUAGE (CORNER BRACKETS, SCANLINES, ELEVATION)
+       ========================================================================== */
+    .hud-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hud);
+      border-radius: 10px;
+      position: relative;
+      box-shadow: 0 4px 18px -4px rgba(15, 23, 42, 0.06);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .hud-card:hover {
+      border-color: rgba(2, 132, 199, 0.55);
+      box-shadow: 0 12px 28px -8px rgba(2, 132, 199, 0.14);
+    }
+
+    /* Corner target brackets */
+    .hud-brackets {
+      position: relative;
+    }
+    .hud-brackets::before,
+    .hud-brackets::after {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      pointer-events: none;
+      transition: all 0.3s ease;
+      z-index: 5;
+    }
+    .hud-brackets::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid var(--accent-cyan);
+      border-left: 2px solid var(--accent-cyan);
+      border-top-left-radius: 6px;
+    }
+    .hud-brackets::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid var(--accent-amber);
+      border-right: 2px solid var(--accent-amber);
+      border-bottom-right-radius: 6px;
+    }
+
+    .hud-label {
+      font-family: var(--font-hud);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--accent-cyan-dark);
+    }
+
+    .hud-label-amber {
+      color: var(--accent-amber);
+    }
+
+    /* Subtle Light Hero Scanline sweep */
+    .scanline-overlay {
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        rgba(2, 132, 199, 0.025) 50%,
+        rgba(2, 132, 199, 0.08) 51%,
+        transparent 100%
+      );
+      background-size: 100% 260px;
+      animation: scanSweep 7s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes scanSweep {
+      0% { background-position: 0 -260px; }
+      100% { background-position: 0 100vh; }
+    }
+
+    /* Drone Hover & Rotor Spin Animations for Hero Working Model */
+    @keyframes droneHover {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      25% { transform: translateY(-9px) rotate(0.8deg); }
+      75% { transform: translateY(6px) rotate(-0.8deg); }
+    }
+    .animate-drone-hover {
+      animation: droneHover 5.5s ease-in-out infinite;
+    }
+
+    @keyframes rotorSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .rotor-cw {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: rotorSpin 0.22s linear infinite;
+    }
+    .rotor-ccw {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: rotorSpin 0.22s linear infinite reverse;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      70% { transform: scale(1.65); opacity: 0; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .hotspot-ping {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: pulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    /* Scroll Reveal */
+    .reveal-section {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.65s ease-out, transform 0.65s ease-out;
+    }
+    .reveal-section.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Wikipedia-style Section Divider Heading */
+    .wiki-heading {
+      border-bottom: 2px solid rgba(2, 132, 199, 0.25);
+      padding-bottom: 0.55rem;
+      margin-bottom: 1.35rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    /* Photo Zoom Container */
+    .img-zoom-wrap {
+      overflow: hidden;
+      border-radius: 8px;
+      cursor: zoom-in;
+      position: relative;
+      background-color: #E2E8F0;
+    }
+    .img-zoom-wrap img {
+      transition: transform 0.45s ease;
+    }
+    .img-zoom-wrap:hover img {
+      transform: scale(1.05);
+    }
+
+    /* Active TOC Link */
+    .toc-link.active {
+      color: var(--accent-cyan-dark);
+      background-color: var(--accent-cyan-dim);
+      border-left: 3px solid var(--accent-cyan);
+      font-weight: 600;
+    }
+
+    /* Interactive Hotspot Node */
+    .drone-hotspot {
+      cursor: pointer;
+      transition: transform 0.2s ease;
+    }
+    .drone-hotspot:hover {
+      transform: scale(1.18);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-600 selection:text-white">
+
+  <!-- ========================================================================
+       TOP SCROLL PROGRESS BAR
+       ======================================================================== -->
+  <div class="fixed top-0 left-0 w-full h-1 z-50 bg-slate-200">
+    <div id="scroll-progress" class="h-full bg-gradient-to-r from-[#0284C7] via-sky-500 to-[#D97706] w-0 transition-all duration-100"></div>
+  </div>
+
+  <!-- ========================================================================
+       STICKY LIGHT HUD NAVIGATION BAR WITH LIVE SEARCH FILTER
+       ======================================================================== -->
+  <header class="sticky top-1 z-40 mx-auto max-w-7xl px-3 sm:px-6">
+    <nav class="hud-card backdrop-blur-md bg-white/95 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+      <!-- Brand / Telemetry Tag -->
+      <a href="#hero" class="flex items-center gap-2.5 group">
+        <span class="w-8 h-8 rounded-lg bg-sky-50 border border-sky-600/40 flex items-center justify-center text-[#0284C7] group-hover:bg-[#0284C7] group-hover:text-white transition">
+          <!-- Crosshair Drone Icon -->
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M5 5l4 4M19 5l-4 4M5 19l4-4M19 19l-4-4" />
+            <circle cx="5" cy="5" r="2.5" />
+            <circle cx="19" cy="5" r="2.5" />
+            <circle cx="5" cy="19" r="2.5" />
+            <circle cx="19" cy="19" r="2.5" />
+          </svg>
+        </span>
+        <div>
+          <span class="font-display text-xs sm:text-sm font-bold text-slate-900 tracking-wider block">ARTIFACTS OF ATTACK</span>
+          <span class="hud-label text-[10px] block leading-none">UAV ENCYCLOPEDIA // SYS.NOMINAL</span>
+        </div>
+      </a>
+
+      <!-- Desktop Quick Section Links -->
+      <div class="hidden lg:flex items-center gap-1 text-xs font-hud uppercase tracking-wider">
+        <a href="#sec-intro" class="nav-pill px-2.5 py-1.5 rounded-md text-slate-700 font-semibold hover:text-[#0284C7] hover:bg-sky-50 transition">1. Intro</a>
+        <a href="#sec-history" class="nav-pill px-2.5 py-1.5 rounded-md text-slate-700 font-semibold hover:text-[#0284C7] hover:bg-sky-50 transition">2. History</a>
+        <a href="#sec-types" class="nav-pill px-2.5 py-1.5 rounded-md text-slate-700 font-semibold hover:text-[#0284C7] hover:bg-sky-50 transition">3. Types</a>
+        <a href="#sec-parts" class="nav-pill px-2.5 py-1.5 rounded-md text-slate-700 font-semibold hover:text-[#0284C7] hover:bg-sky-50 transition">4. Parts</a>
+        <a href="#sec-india" class="nav-pill px-2.5 py-1.5 rounded-md text-slate-700 font-semibold hover:text-[#0284C7] hover:bg-sky-50 transition">5. India</a>
+        <a href="#sec-updates" class="nav-pill px-2.5 py-1.5 rounded-md text-slate-700 font-semibold hover:text-[#0284C7] hover:bg-sky-50 transition">6. Updates</a>
+        <a href="#sec-conclusion" class="nav-pill px-2.5 py-1.5 rounded-md text-slate-700 font-semibold hover:text-[#0284C7] hover:bg-sky-50 transition">7. Conclusion</a>
+      </div>
+
+      <!-- Search Filter Input -->
+      <div class="relative flex items-center w-full sm:w-56 md:w-64">
+        <svg class="w-4 h-4 text-[#0284C7] absolute left-3 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+        </svg>
+        <input
+          id="article-search"
+          type="text"
+          placeholder="Filter sections (e.g. DGCA, LiPo)..."
+          aria-label="Filter encyclopedia sections"
+          class="w-full bg-slate-50 border border-slate-300 rounded-lg pl-9 pr-8 py-1.5 text-xs text-slate-900 placeholder-slate-500 focus:outline-none focus:border-[#0284C7] focus:bg-white transition"
+        />
+        <button id="clear-search" class="hidden absolute right-2.5 text-xs text-amber-600 hover:text-amber-800 font-bold" title="Clear filter">✕</button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ========================================================================
+       HERO SECTION: FULL-VIEWPORT LIGHT HUD + REAL DRONE PHOTOGRAPH VIEWPORT
+       ======================================================================== -->
+  <section id="hero" class="relative min-h-[88vh] flex items-center justify-center overflow-hidden px-4 sm:px-8 pt-8 pb-14">
+    <!-- Animated Scanline Layer -->
+    <div class="scanline-overlay absolute inset-0 z-0"></div>
+
+    <!-- Decorative HUD Telemetry Corner Readouts -->
+    <div class="hidden md:flex justify-between items-center absolute top-6 left-8 right-8 text-xs font-hud font-bold text-[#0369A1] tracking-widest pointer-events-none">
+      <span>[ LAT 28.6139° N // LON 77.2090° E ]</span>
+      <span class="text-[#D97706]">MODE: DESIGN_THINKING_ENCYCLOPEDIA // REV 2026.11</span>
+      <span>[ ALT: 120.0M AGL // LINK: 99.4% ]</span>
+    </div>
+
+    <div class="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 items-center relative z-10">
+      <!-- Left Hero Copy -->
+      <div class="lg:col-span-6 space-y-6 text-center lg:text-left">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-100/90 border border-sky-600/30 text-xs font-hud font-bold uppercase tracking-widest text-[#0369A1]">
+          <span class="w-2 h-2 rounded-full bg-[#D97706] animate-ping"></span>
+          Interactive Technical Encyclopedia &amp; Design Study
+        </div>
+
+        <h1 class="text-3xl sm:text-5xl xl:text-6xl font-extrabold text-slate-900 leading-tight">
+          ARTIFACTS OF <span class="text-transparent bg-clip-text bg-gradient-to-r from-[#0284C7] via-sky-600 to-[#D97706]">ATTACK</span>
+        </h1>
+
+        <p class="font-hud text-xl sm:text-2xl text-[#D97706] font-bold tracking-wide">
+          A Design Thinking Approach to Understanding Drones
+        </p>
+
+        <p class="text-slate-700 text-base sm:text-lg max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+          From ancient steam-powered flying automata and 19th-century unmanned balloon bombs to modern AI-guided quadcopters transforming Indian agriculture, mapping, and defence—explore how unmanned aerial vehicles extend human reach into the sky.
+        </p>
+
+        <!-- Design Thinking Phase Badges -->
+        <div class="flex flex-wrap justify-center lg:justify-start gap-2 pt-1">
+          <span class="px-2.5 py-1 rounded bg-white border border-sky-600/30 text-xs font-hud font-bold text-[#0369A1] shadow-sm">01. EMPATHIZE</span>
+          <span class="px-2.5 py-1 rounded bg-white border border-sky-600/30 text-xs font-hud font-bold text-[#0369A1] shadow-sm">02. DEFINE</span>
+          <span class="px-2.5 py-1 rounded bg-white border border-sky-600/30 text-xs font-hud font-bold text-[#0369A1] shadow-sm">03. IDEATE</span>
+          <span class="px-2.5 py-1 rounded bg-white border border-sky-600/30 text-xs font-hud font-bold text-[#0369A1] shadow-sm">04. PROTOTYPE</span>
+          <span class="px-2.5 py-1 rounded bg-amber-50 border border-amber-500/40 text-xs font-hud font-bold text-[#B45309] shadow-sm">05. TEST (INDIA)</span>
+          <span class="px-2.5 py-1 rounded bg-amber-50 border border-amber-500/40 text-xs font-hud font-bold text-[#B45309] shadow-sm">06. REFLECT</span>
+        </div>
+
+        <!-- CTA Buttons -->
+        <div class="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-3">
+          <a href="#sec-intro" class="px-6 py-3.5 rounded-lg bg-gradient-to-r from-[#0284C7] to-sky-600 text-white font-display font-bold text-sm tracking-wider shadow-md hover:shadow-lg hover:from-[#0369A1] hover:to-sky-700 transition transform hover:-translate-y-0.5">
+            START EXPLORING ↓
+          </a>
+          <a href="#sec-parts" class="px-5 py-3.5 rounded-lg bg-white border-2 border-[#D97706]/60 text-[#B45309] font-hud font-bold text-sm uppercase tracking-wider hover:bg-amber-50 transition shadow-sm">
+            Inspect Drone Anatomy
+          </a>
+        </div>
+      </div>
+
+      <!-- Right Hero Animated Working Quadcopter Model (Light Aerospace HUD Theme) -->
+      <div class="lg:col-span-6 flex justify-center">
+        <div class="hud-card hud-brackets p-5 sm:p-6 w-full max-w-lg bg-white shadow-xl">
+          <div class="flex justify-between items-center text-[11px] font-hud font-bold text-[#0369A1] mb-2">
+            <span>FIG 0.1 // ACTIVE UAV WORKING MODEL</span>
+            <span class="text-[#D97706] flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span> TELEMETRY LIVE
+            </span>
+          </div>
+
+          <!-- Animated Vector Quadcopter Working Model inside Light HUD Reticle -->
+          <div class="relative flex items-center justify-center py-3 bg-[#F4F7FB] rounded-xl border border-sky-600/20">
+            <svg class="w-full max-w-[340px] h-auto animate-drone-hover" viewBox="0 0 360 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animated working quadcopter drone model with spinning CW and CCW rotors inside a light HUD reticle">
+              <!-- Outer HUD Radar Rings -->
+              <circle cx="180" cy="150" r="132" stroke="#0284C7" stroke-opacity="0.32" stroke-width="1.2" stroke-dasharray="6 6" />
+              <circle cx="180" cy="150" r="96" stroke="#D97706" stroke-opacity="0.35" stroke-width="1.2" stroke-dasharray="14 8" />
+              <!-- Crosshair Tick Marks -->
+              <line x1="180" y1="10" x2="180" y2="30" stroke="#0284C7" stroke-width="1.8" />
+              <line x1="180" y1="270" x2="180" y2="290" stroke="#0284C7" stroke-width="1.8" />
+              <line x1="35" y1="150" x2="55" y2="150" stroke="#0284C7" stroke-width="1.8" />
+              <line x1="305" y1="150" x2="325" y2="150" stroke="#0284C7" stroke-width="1.8" />
+
+              <!-- Carbon Fiber X-Arms -->
+              <line x1="88" y1="78" x2="272" y2="222" stroke="#1E293B" stroke-width="11" stroke-linecap="round" />
+              <line x1="272" y1="78" x2="88" y2="222" stroke="#1E293B" stroke-width="11" stroke-linecap="round" />
+              <line x1="88" y1="78" x2="272" y2="222" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="2" />
+              <line x1="272" y1="78" x2="88" y2="222" stroke="#38BDF8" stroke-opacity="0.7" stroke-width="2" />
+
+              <!-- Central Fuselage & Avionics Core -->
+              <rect x="148" y="106" width="64" height="88" rx="14" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.5" />
+              <rect x="158" y="120" width="44" height="56" rx="8" fill="#E0F2FE" stroke="#D97706" stroke-width="1.8" />
+              <!-- Gimbal Camera Nose -->
+              <circle cx="180" cy="96" r="12" fill="#0F172A" stroke="#0284C7" stroke-width="2.2" />
+              <circle cx="180" cy="96" r="5" fill="#38BDF8" />
+              <!-- Status LEDs -->
+              <circle cx="164" cy="184" r="3.5" fill="#16A34A" />
+              <circle cx="196" cy="184" r="3.5" fill="#D97706" />
+
+              <!-- Rotor 1: Top-Left (CW) -->
+              <g transform="translate(88,78)">
+                <circle r="40" fill="#0284C7" fill-opacity="0.10" stroke="#0284C7" stroke-opacity="0.55" stroke-dasharray="4 4" />
+                <g class="rotor-cw">
+                  <ellipse cx="0" cy="0" rx="38" ry="4.8" fill="#0284C7" fill-opacity="0.82" />
+                  <ellipse cx="0" cy="0" rx="4.8" ry="38" fill="#0284C7" fill-opacity="0.4" />
+                </g>
+                <circle r="7.5" fill="#FFFFFF" stroke="#D97706" stroke-width="2.2" />
+              </g>
+
+              <!-- Rotor 2: Top-Right (CCW) -->
+              <g transform="translate(272,78)">
+                <circle r="40" fill="#0284C7" fill-opacity="0.10" stroke="#0284C7" stroke-opacity="0.55" stroke-dasharray="4 4" />
+                <g class="rotor-ccw">
+                  <ellipse cx="0" cy="0" rx="38" ry="4.8" fill="#0284C7" fill-opacity="0.82" />
+                  <ellipse cx="0" cy="0" rx="4.8" ry="38" fill="#0284C7" fill-opacity="0.4" />
+                </g>
+                <circle r="7.5" fill="#FFFFFF" stroke="#D97706" stroke-width="2.2" />
+              </g>
+
+              <!-- Rotor 3: Bottom-Left (CCW) -->
+              <g transform="translate(88,222)">
+                <circle r="40" fill="#D97706" fill-opacity="0.10" stroke="#D97706" stroke-opacity="0.55" stroke-dasharray="4 4" />
+                <g class="rotor-ccw">
+                  <ellipse cx="0" cy="0" rx="38" ry="4.8" fill="#D97706" fill-opacity="0.82" />
+                  <ellipse cx="0" cy="0" rx="4.8" ry="38" fill="#D97706" fill-opacity="0.4" />
+                </g>
+                <circle r="7.5" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.2" />
+              </g>
+
+              <!-- Rotor 4: Bottom-Right (CW) -->
+              <g transform="translate(272,222)">
+                <circle r="40" fill="#D97706" fill-opacity="0.10" stroke="#D97706" stroke-opacity="0.55" stroke-dasharray="4 4" />
+                <g class="rotor-cw">
+                  <ellipse cx="0" cy="0" rx="38" ry="4.8" fill="#D97706" fill-opacity="0.82" />
+                  <ellipse cx="0" cy="0" rx="4.8" ry="38" fill="#D97706" fill-opacity="0.4" />
+                </g>
+                <circle r="7.5" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.2" />
+              </g>
+            </svg>
+          </div>
+
+          <!-- Bottom Telemetry Bar -->
+          <div class="grid grid-cols-3 gap-2.5 pt-3 mt-3 border-t border-slate-200 text-center font-hud">
+            <div class="bg-[#F4F7FB] border border-slate-200 rounded p-2">
+              <span class="block text-[10px] font-bold text-slate-500">PITCH / ROLL</span>
+              <span class="text-xs sm:text-sm font-bold text-[#0284C7]">0.0° / +0.2°</span>
+            </div>
+            <div class="bg-[#F4F7FB] border border-slate-200 rounded p-2">
+              <span class="block text-[10px] font-bold text-slate-500">BATTERY CELL</span>
+              <span class="text-xs sm:text-sm font-bold text-emerald-700">22.8V (6S LiPo)</span>
+            </div>
+            <div class="bg-[#F4F7FB] border border-slate-200 rounded p-2">
+              <span class="block text-[10px] font-bold text-slate-500">GNSS LOCK</span>
+              <span class="text-xs sm:text-sm font-bold text-[#D97706]">18 SATS (3D FIX)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       MAIN WIKIPEDIA-STYLE TWO-COLUMN LAYOUT (SIDEBAR CONTENTS + ARTICLE)
+       ======================================================================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
+    <!-- Search Filter Status Banner -->
+    <div id="search-status" class="hidden mb-6 hud-card px-4 py-3 flex items-center justify-between border-amber-500/60 bg-amber-50">
+      <span class="text-sm text-amber-900 font-hud font-bold" id="search-status-text">Showing filtered results...</span>
+      <button id="reset-filter-btn" class="text-xs px-3 py-1 rounded bg-amber-600 text-white hover:bg-amber-700 font-hud font-bold uppercase">Show All Sections</button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <!-- ====================================================================
+           LEFT SIDEBAR: WIKIPEDIA-STYLE CONTENTS NAVIGATION (STICKY)
+           ==================================================================== -->
+      <aside class="lg:col-span-3 lg:sticky lg:top-20 z-30">
+        <div class="hud-card hud-brackets p-4 bg-white">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2.5 mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 bg-[#0284C7] rounded-full"></span>
+              <h2 class="font-display text-xs font-bold text-slate-900 uppercase tracking-wider">Contents</h2>
+            </div>
+            <button id="toggle-toc" class="lg:hidden text-xs font-hud font-bold text-[#0284C7] border border-sky-600/30 px-2 py-0.5 rounded">
+              Hide / Show
+            </button>
+          </div>
+
+          <nav id="toc-list" aria-label="Article Contents" class="space-y-1 text-xs">
+            <a href="#sec-intro" class="toc-link block px-2.5 py-2 rounded text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition">
+              <span class="text-[#0284C7] font-hud font-bold mr-1">1.</span> Introduction to Drones
+              <span class="block text-[10px] text-slate-500 pl-4">Empathize &amp; Define</span>
+            </a>
+            <a href="#sec-history" class="toc-link block px-2.5 py-2 rounded text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition">
+              <span class="text-[#0284C7] font-hud font-bold mr-1">2.</span> History of Drones
+              <span class="block text-[10px] text-slate-500 pl-4">Ideate — Evolution of Flight</span>
+            </a>
+            <a href="#sec-types" class="toc-link block px-2.5 py-2 rounded text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition">
+              <span class="text-[#0284C7] font-hud font-bold mr-1">3.</span> Types of Drones
+              <span class="block text-[10px] text-slate-500 pl-4">Prototype — Architectures</span>
+            </a>
+            <a href="#sec-parts" class="toc-link block px-2.5 py-2 rounded text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition">
+              <span class="text-[#0284C7] font-hud font-bold mr-1">4.</span> Parts of a Drone
+              <span class="block text-[10px] text-slate-500 pl-4">Prototype — Subsystems</span>
+            </a>
+            <a href="#sec-india" class="toc-link block px-2.5 py-2 rounded text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition">
+              <span class="text-[#0284C7] font-hud font-bold mr-1">5.</span> Drones in Indian Aviation
+              <span class="block text-[10px] text-slate-500 pl-4">Test — Real-World India</span>
+            </a>
+            <a href="#sec-updates" class="toc-link block px-2.5 py-2 rounded text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition">
+              <span class="text-[#0284C7] font-hud font-bold mr-1">6.</span> Later Industry Updates
+              <span class="block text-[10px] text-slate-500 pl-4">Reflect &amp; Iterate (2024–2026)</span>
+            </a>
+            <a href="#sec-conclusion" class="toc-link block px-2.5 py-2 rounded text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition">
+              <span class="text-[#0284C7] font-hud font-bold mr-1">7.</span> Conclusion &amp; References
+              <span class="block text-[10px] text-slate-500 pl-4">Synthesis, Ethics &amp; Future</span>
+            </a>
+          </nav>
+
+          <!-- Quick Design Thinking Progress Indicator -->
+          <div class="mt-4 pt-3 border-t border-slate-200 text-[11px] font-hud font-bold text-slate-600 flex justify-between">
+            <span>ARTICLE READ</span>
+            <span id="read-percent" class="text-[#D97706]">0%</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ====================================================================
+           RIGHT MAIN COLUMN: ENCYCLOPEDIC SECTIONS (1 TO 7)
+           ==================================================================== -->
+      <div class="lg:col-span-9 space-y-16">
+
+        <!-- ==================================================================
+             SECTION 1: INTRODUCTION TO DRONES [Phase: Empathize & Define]
+             ================================================================== -->
+        <section id="sec-intro" class="article-section reveal-section scroll-mt-24">
+          <div class="wiki-heading">
+            <div>
+              <span class="hud-label">PHASE 01 &amp; 02 // EMPATHIZE &amp; DEFINE</span>
+              <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">1. Introduction to Drones</h2>
+            </div>
+            <span class="text-xs font-hud font-bold px-2.5 py-1 rounded bg-sky-100 border border-sky-600/30 text-[#0369A1]">SEC.01 // TAXONOMY</span>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <!-- Left Encyclopedia Prose -->
+            <div class="xl:col-span-7 space-y-4 text-slate-700 text-sm sm:text-base">
+              <p>
+                A <strong class="text-slate-950">drone</strong>—formally known in aviation engineering as an <strong class="text-[#0284C7]">Unmanned Aerial Vehicle (UAV)</strong>—is an aircraft capable of sustained flight without an onboard human pilot. Instead of carrying a crew in a cockpit, a drone is either piloted remotely from a ground station or navigates autonomously using onboard computers, sensors, and pre-programmed flight plans.
+              </p>
+
+              <!-- Terminology Distinction Box -->
+              <div class="bg-white border border-sky-600/25 rounded-lg p-4 space-y-2.5 shadow-sm">
+                <h3 class="font-hud text-base font-bold text-[#B45309] uppercase">UAV vs. UAS vs. RPAS — What Is the Difference?</h3>
+                <ul class="space-y-2 text-sm text-slate-700">
+                  <li><strong class="text-[#0369A1]">• UAV (Unmanned Aerial Vehicle):</strong> Refers strictly to the flying airframe itself—the motors, wings, batteries, and onboard electronics in the sky.</li>
+                  <li><strong class="text-[#0369A1]">• UAS (Unmanned Aircraft System):</strong> Encompasses the <em>entire ecosystem</em> required for flight: the UAV airframe, the Ground Control Station (GCS), the human operator, and the wireless command-and-control (C2) datalink.</li>
+                  <li><strong class="text-[#0369A1]">• RPAS (Remotely Piloted Aircraft System):</strong> The International Civil Aviation Organization (ICAO) term for a subset of UAS where a licensed remote pilot actively controls or monitors the aircraft in real time, distinguishing it from fully autonomous missiles or weather balloons.</li>
+                </ul>
+              </div>
+
+              <h3 class="font-hud text-xl font-bold text-slate-900 pt-2">How a Drone Works: The Sense–Think–Act Loop</h3>
+              <p>
+                Every modern drone operates on a continuous, high-speed feedback loop. First, onboard sensors—including a <strong class="text-slate-950">GPS/GNSS receiver</strong> for global position and an <strong class="text-slate-950">Inertial Measurement Unit (IMU)</strong> containing gyroscopes and accelerometers—measure tilt, acceleration, and altitude hundreds of times per second. Second, the <strong class="text-slate-950">Flight Controller</strong> (the drone’s microprocessor brain) compares the drone’s actual orientation against the pilot’s radio commands or autonomous waypoint coordinates. Finally, it sends electronic signals to the <strong class="text-slate-950">Electronic Speed Controllers (ESCs)</strong>, adjusting individual motor speeds to pitch, roll, yaw, or hover steadily against wind gusts.
+              </p>
+
+              <h3 class="font-hud text-xl font-bold text-slate-900 pt-2">Why "Artifacts of Attack"?</h3>
+              <p>
+                In design thinking, an <em>artifact</em> is any human-made object engineered to solve a fundamental problem. Historically, unmanned aircraft emerged as <strong class="text-[#B45309]">"artifacts of attack"</strong>—designed to project sensory awareness (reconnaissance) or kinetic force (munitions) into contested skies while removing human pilots from fatal danger. Today, that exact same architectural DNA—remote perception, precision stabilization, and autonomous navigation—has been repurposed to spray crops, deliver blood samples to remote clinics, map rural villages, and inspect wind turbines.
+              </p>
+            </div>
+
+            <!-- Right Wikipedia-Style Technical Infobox -->
+            <aside class="xl:col-span-5 hud-card hud-brackets p-4 bg-white">
+              <div class="border-b border-slate-200 pb-2 mb-3 flex items-center justify-between">
+                <span class="font-display text-xs font-bold text-slate-900">UNMANNED AERIAL SYSTEM</span>
+                <span class="hud-label-amber text-[11px] font-hud font-bold">INFOBOX // FIG 1.1</span>
+              </div>
+
+              <!-- Infobox Real Photo -->
+              <div
+                class="img-zoom-wrap border border-slate-200 mb-3"
+                onclick="openLightbox('Commercial Multirotor UAV System (Fig 1.1)', 'A modern commercial multirotor UAV integrating an optical gimbal payload, GNSS navigation receiver, and real-time telemetry datalink.', 'https://images.unsplash.com/photo-1508614589041-895b88991e3e?auto=format&fit=crop&w=1000&q=85')"
+              >
+                <img
+                  src="https://images.unsplash.com/photo-1508614589041-895b88991e3e?auto=format&fit=crop&w=1000&q=85"
+                  alt="Modern quadcopter drone hovering against a clear sky"
+                  class="w-full h-44 object-cover"
+                  onerror="this.onerror=null;this.src='https://placehold.co/800x420/EBF1F8/0369A1?text=Commercial+Multirotor+UAV';"
+                />
+              </div>
+              <p class="text-[11px] text-slate-600 italic mb-3">
+                Fig 1.1: Modern commercial multirotor UAV integrating optical gimbal payload, GNSS navigation, and telemetry datalink. (Click photo to inspect)
+              </p>
+
+              <!-- Infobox Quick Facts Table -->
+              <table class="w-full text-xs border-collapse">
+                <tbody class="divide-y divide-slate-200">
+                  <tr>
+                    <th class="py-2 pr-2 text-left font-hud text-[#0369A1] uppercase w-2/5">First Military Use</th>
+                    <td class="py-2 text-slate-800">July 1849 (Austrian incendiary balloons over Venice)</td>
+                  </tr>
+                  <tr>
+                    <th class="py-2 pr-2 text-left font-hud text-[#0369A1] uppercase">Primary Airframes</th>
+                    <td class="py-2 text-slate-800">Multirotor, Fixed-Wing, Single-Rotor, Hybrid VTOL</td>
+                  </tr>
+                  <tr>
+                    <th class="py-2 pr-2 text-left font-hud text-[#0369A1] uppercase">Consumer Range</th>
+                    <td class="py-2 text-slate-800">2 km – 15 km (LOS); 1,000+ km (SATCOM MALE/HALE)</td>
+                  </tr>
+                  <tr>
+                    <th class="py-2 pr-2 text-left font-hud text-[#0369A1] uppercase">Altitude Ceiling</th>
+                    <td class="py-2 text-slate-800">120 m (400 ft) AGL civil; 18,000+ m strategic HALE</td>
+                  </tr>
+                  <tr>
+                    <th class="py-2 pr-2 text-left font-hud text-[#0369A1] uppercase">Control Modes</th>
+                    <td class="py-2 text-slate-800">Manual RC, GPS Waypoint, Edge-AI Autonomous</td>
+                  </tr>
+                  <tr>
+                    <th class="py-2 pr-2 text-left font-hud text-[#0369A1] uppercase">Core Subsystems</th>
+                    <td class="py-2 text-slate-800">Flight Controller, IMU, GNSS, ESCs, BLDC Motors, LiPo</td>
+                  </tr>
+                </tbody>
+              </table>
+            </aside>
+          </div>
+
+          <!-- Real-World Visual Gallery Strip for Section 1 (Sense–Think–Act in Action) -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
+            <figure class="hud-card p-3 bg-white">
+              <div class="img-zoom-wrap border border-slate-200 mb-2" onclick="openLightbox('UAV Airframe in Flight', 'The Unmanned Aerial Vehicle (UAV) executes stabilized hover and waypoint flight via brushless motors and onboard IMU sensors.', 'https://images.unsplash.com/photo-1527977966376-1c8408f9f108?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1527977966376-1c8408f9f108?auto=format&fit=crop&w=800&q=85" alt="UAV quadcopter hovering in daylight" class="w-full h-36 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=UAV+Airframe';" />
+              </div>
+              <figcaption class="text-xs text-slate-700"><strong class="text-[#0284C7] font-hud uppercase block">1. UAV (Airframe):</strong> The airborne vehicle carrying propulsion, sensors, and optical payloads.</figcaption>
+            </figure>
+
+            <figure class="hud-card p-3 bg-white">
+              <div class="img-zoom-wrap border border-slate-200 mb-2" onclick="openLightbox('Ground Control Station (GCS) & Remote Pilot', 'A complete Unmanned Aircraft System (UAS / RPAS) connects the remote pilot, handheld telemetry controller, and live video feed.', 'https://images.unsplash.com/photo-1504890001746-a9a68eda46e2?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1504890001746-a9a68eda46e2?auto=format&fit=crop&w=800&q=85" alt="Drone operator holding Ground Control Station remote controller" class="w-full h-36 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Ground+Control+Station';" />
+              </div>
+              <figcaption class="text-xs text-slate-700"><strong class="text-[#D97706] font-hud uppercase block">2. UAS / RPAS (GCS Link):</strong> Ground Control Station &amp; licensed pilot monitoring live telemetry.</figcaption>
+            </figure>
+
+            <figure class="hud-card p-3 bg-white">
+              <div class="img-zoom-wrap border border-slate-200 mb-2" onclick="openLightbox('Stabilized Optical Gimbal & Precision Actuation', '3-axis motorized gimbals and onboard sensors turn raw sensor readings into steady, actionable aerial intelligence.', 'https://images.unsplash.com/photo-1521405924368-64c5b84bec60?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1521405924368-64c5b84bec60?auto=format&fit=crop&w=800&q=85" alt="Close-up of drone camera gimbal and rotors" class="w-full h-36 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Gimbal+and+Sensors';" />
+              </div>
+              <figcaption class="text-xs text-slate-700"><strong class="text-emerald-700 font-hud uppercase block">3. Sense–Think–Act Payload:</strong> Stabilized camera &amp; edge sensors capturing real-time data.</figcaption>
+            </figure>
+          </div>
+
+          <!-- Did You Know? Box (Section 1) -->
+          <div class="mt-6 rounded-lg bg-amber-50 border-l-4 border-[#D97706] p-4 flex items-start gap-3.5 shadow-sm">
+            <span class="text-xl leading-none mt-0.5">💡</span>
+            <div class="text-xs sm:text-sm text-slate-800">
+              <strong class="font-hud uppercase tracking-wider text-[#B45309] block mb-0.5">Did You Know? — Origin of the Word "Drone"</strong>
+              The word <em>"drone"</em> entered aviation vocabulary in 1935 when the British Royal Navy tested the <strong>de Havilland DH.82B Queen Bee</strong>—a radio-controlled target biplane used for anti-aircraft gunnery practice. Inspired by the name "Queen Bee" and the loud, monotonous buzzing of its engine, U.S. Navy Lieutenant Commander Delmer Fahrney adopted the term "drone" (a male honeybee) to describe radio-controlled target aircraft.
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 2: HISTORY OF DRONES [Phase: Ideate — REAL HISTORICAL PHOTOS]
+             ================================================================== -->
+        <section id="sec-history" class="article-section reveal-section scroll-mt-24">
+          <div class="wiki-heading">
+            <div>
+              <span class="hud-label">PHASE 03 // IDEATE — EVOLUTION OF UNMANNED FLIGHT</span>
+              <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">2. History of Drones</h2>
+            </div>
+            <!-- Era Filter Tabs -->
+            <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter history timeline by era">
+              <button class="era-btn active px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-[#0284C7] text-white" data-era="all">All Eras</button>
+              <button class="era-btn px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-white border border-slate-300 text-slate-700 hover:border-[#0284C7]" data-era="ancient">Ancient</button>
+              <button class="era-btn px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-white border border-slate-300 text-slate-700 hover:border-[#0284C7]" data-era="medieval">Medieval</button>
+              <button class="era-btn px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-white border border-slate-300 text-slate-700 hover:border-[#0284C7]" data-era="modern">Modern</button>
+            </div>
+          </div>
+
+          <p class="text-sm sm:text-base text-slate-700 mb-6">
+            Long before microchips or lithium batteries existed, inventors imagined uncrewed machines capable of traversing the air. Tracing drone evolution across three historical eras—with real archival and documentary photographs—reveals how human curiosity gradually transformed from passive wind-borne kites into autonomous, software-defined aircraft.
+          </p>
+
+          <!-- Vertical Interactive Timeline with REAL PHOTOGRAPHS -->
+          <div id="timeline-container" class="relative border-l-2 border-sky-600/35 ml-3 sm:ml-6 pl-6 sm:pl-8 space-y-6">
+
+            <!-- Timeline Item 1: Ancient -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="ancient">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#0284C7]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">~400 BCE – 200 CE</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: ANCIENT PRECURSORS</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">Archytas’ Steam Pigeon &amp; Chinese Sky Lanterns</h3>
+                  <p class="text-sm text-slate-700">
+                    Around 400 BCE, Greek mathematician Archytas of Tarentum built <em>"The Pigeon,"</em> a wooden mechanical bird propelled by a jet of compressed steam that reportedly flew nearly 200 meters. Meanwhile, in ancient China, inventors created the <strong>Kongming lantern</strong> (the earliest unmanned hot-air balloon, used by strategist Zhuge Liang for military signaling) and the <strong>bamboo-copter</strong>, a spinning rotor toy that laid the aerodynamic seed for helicopter blades.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('Kongming Sky Lanterns (~200 CE)', 'Unmanned hot-air sky lanterns originated in ancient China as military signaling devices—the earliest lighter-than-air uncrewed aerial vehicles.', 'https://images.unsplash.com/photo-1514539079130-25950c84af65?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1514539079130-25950c84af65?auto=format&fit=crop&w=900&q=85"
+                      alt="Traditional floating sky lanterns rising into the night sky"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Ancient+Sky+Lanterns';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: Traditional Kongming thermal sky lanterns</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 2: Medieval -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="medieval">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#D97706]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-amber-100 text-[#B45309] font-display text-xs font-bold">9th – 13th CENTURY</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#0369A1]">ERA: MEDIEVAL WAR KITES &amp; ROCKETS</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">Song Dynasty War Kites, Fire Arrows &amp; Incendiary Balloons</h3>
+                  <p class="text-sm text-slate-700">
+                    During the Song Dynasty in China and across medieval Asia, tethered kites and early gunpowder rockets were deployed to measure distances across fortress walls, drop propaganda leaflets, and deliver incendiary charges over enemy encampments. Military treatises such as the <em>Wujing Zongyao</em> (1044 CE) documented gunpowder-propelled "fire crows" and signal kites—early examples of uncrewed aerial delivery.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('Medieval War & Signaling Kites (9th–13th Century)', 'Tethered aerodynamic kites were used across medieval Asia to gauge fortress distances, send battlefield signals, and carry incendiary payloads.', 'https://images.unsplash.com/photo-1534274988757-a28bf1a57c17?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1534274988757-a28bf1a57c17?auto=format&fit=crop&w=900&q=85"
+                      alt="Traditional aerodynamic kite flying high in the wind"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Medieval+Aerodynamic+Kites';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: Tethered aerodynamic kite flight</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 3: 1849 Venice Balloon Bombs -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#0284C7]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">JULY 1849</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: MODERN // FIRST AERIAL BOMBARDMENT</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">Austrian Unmanned Balloon Bombs over Venice</h3>
+                  <p class="text-sm text-slate-700">
+                    During the siege of Venice, Austrian artillery officer Franz von Uchatius launched roughly <strong>200 pilotless paper hot-air balloons</strong> from the ship <em>SMS Vulcano</em>. Each balloon carried a 15-kilogram bomb fitted with a slow-burning timed fuse calculated to release its payload over the besieged city—marking history’s first offensive unmanned aerial strike, even though shifting winds blew several balloons back toward Austrian lines.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('1849 Unmanned Hot-Air Balloon Bombardment over Venice', 'In July 1849, Austrian forces launched ~200 uncrewed hot-air balloons fitted with timed-fuse bombs over Venice—history’s first offensive UAV raid.', 'https://images.unsplash.com/photo-1507608616759-54f48f0af0ee?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1507608616759-54f48f0af0ee?auto=format&fit=crop&w=900&q=85"
+                      alt="Hot air balloons ascending over historic European landscape"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=1849+Unmanned+Balloons';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: Hot-air aerostats (1849 Venice siege concept)</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 4: 1917-1918 Kettering Bug -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#0284C7]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">1917 – 1918</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: MODERN // WWI AERIAL TORPEDOES</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">Hewitt-Sperry Automatic Airplane &amp; The Kettering Bug</h3>
+                  <p class="text-sm text-slate-700">
+                    World War I catalyzed true powered UAVs. Elmer Sperry and Peter Hewitt demonstrated gyro-stabilized automatic flight in 1917, inspiring Charles Kettering to build the <strong>Kettering Bug</strong> (1918)—an unmanned papier-mâché and wood biplane carrying 82 kg of explosives. Using a pneumatic altimeter and a mechanical revolution counter to measure distance, it cut its engine at a preset count and plunged onto targets up to 120 km away.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('1918 WWI Wooden Biplane Aerial Torpedo (Kettering Bug Era)', 'Early WWI wooden biplanes with mechanical gyro-stabilizers paved the way for the 1918 Kettering Bug unmanned aerial torpedo.', 'https://images.unsplash.com/photo-1559060017-445fb9722f2a?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1559060017-445fb9722f2a?auto=format&fit=crop&w=900&q=85"
+                      alt="Historic wooden biplane aircraft representing 1918 Kettering Bug era"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=1918+WWI+Biplane+UAV';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: WWI-era wooden biplane (Kettering Bug design)</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 5: 1935 Queen Bee -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#D97706]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-amber-100 text-[#B45309] font-display text-xs font-bold">1935</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#0369A1]">ERA: MODERN // REUSABLE RADIO TARGETS</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">de Havilland DH.82B Queen Bee</h3>
+                  <p class="text-sm text-slate-700">
+                    Unlike single-use aerial torpedoes, Britain’s <strong>DH.82B Queen Bee</strong> was a reusable, radio-controlled wooden biplane capable of flying at 175 km/h and 5,200 m altitude. Over 400 were built to train Royal Navy gunners—and its name directly inspired the modern word <em>"drone."</em> Soon after, actor Reginald Denny’s company produced nearly 15,000 Radioplane OQ-2 target drones during WWII.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('1935 de Havilland DH.82B Queen Bee Radio Target Aircraft', 'Classic 1930s propeller aircraft architecture used for reusable radio-controlled anti-aircraft gunnery training drones.', 'https://images.unsplash.com/photo-1583073600538-f219abfb20bc?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1583073600538-f219abfb20bc?auto=format&fit=crop&w=900&q=85"
+                      alt="Vintage 1930s propeller biplane aircraft in flight"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/B45309?text=1935+Queen+Bee+Biplane';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: 1930s vintage propeller target aircraft</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 6: 1960s Cold War Recon -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#0284C7]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">1960s – 1970s</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: MODERN // COLD WAR RECONNAISSANCE</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">Ryan Model 147 Lightning Bug</h3>
+                  <p class="text-sm text-slate-700">
+                    After Francis Gary Powers’ U-2 spy plane was shot down in 1960, strategists accelerated unmanned reconnaissance. Adapted from jet-powered Firebee target drones, the <strong>Ryan Model 147 Lightning Bug</strong> flew over 3,400 high-altitude photographic and electronic-intelligence sorties across Southeast Asia and China, recovering film canisters via mid-air parachute capture.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('1960s Cold War Jet Reconnaissance UAV (Lightning Bug Era)', 'High-speed jet-powered reconnaissance aircraft flew uncrewed photographic surveillance missions at high altitude.', 'https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=900&q=85"
+                      alt="Cold War era jet reconnaissance aircraft in high-altitude flight"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=1960s+Jet+Recon+UAV';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: High-speed jet reconnaissance airframe</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 7: 1995 MQ-1 Predator -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#0284C7]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">1995 – 2001</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: MODERN // SATCOM &amp; ARMED UCAVS</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">General Atomics MQ-1 Predator</h3>
+                  <p class="text-sm text-slate-700">
+                    Entering service in 1995, the <strong>MQ-1 Predator</strong> introduced beyond-line-of-sight satellite datalinks (SATCOM) and 24-hour endurance, allowing pilots in Nevada to fly missions half a world away. Arming the Predator with AGM-114 Hellfire missiles in 2001 marked the definitive birth of the modern armed Unmanned Combat Aerial Vehicle (UCAV).
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('1995 SATCOM MALE Reconnaissance & Strike UAV (Predator Class)', 'Long-wing Medium-Altitude Long-Endurance (MALE) UAV controlled via satellite communications for persistent surveillance.', 'https://images.unsplash.com/photo-1517976487492-5750f3195933?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1517976487492-5750f3195933?auto=format&fit=crop&w=900&q=85"
+                      alt="Long-endurance aerospace surveillance aircraft in sky"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=1995+MALE+SATCOM+UAV';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: Long-endurance SATCOM surveillance aircraft</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 5: 1935 Queen Bee -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#D97706]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-amber-100 text-[#B45309] font-display text-xs font-bold">1935</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#0369A1]">ERA: MODERN // REUSABLE RADIO TARGETS</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">de Havilland DH.82B Queen Bee</h3>
+                  <p class="text-sm text-slate-700">
+                    Unlike single-use aerial torpedoes, Britain’s <strong>DH.82B Queen Bee</strong> was a reusable, radio-controlled wooden biplane capable of flying at 175 km/h and 5,200 m altitude. Over 400 were built to train Royal Navy gunners—and its name directly inspired the modern word <em>"drone."</em> Soon after, actor Reginald Denny’s company produced nearly 15,000 Radioplane OQ-2 target drones during WWII.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('1935 de Havilland Tiger Moth / Queen Bee Biplane', 'The radio-controlled de Havilland DH.82B Queen Bee target biplane (derived from the Tiger Moth) coined the aviation term drone in 1935.', 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/De_Havilland_DH.82A_Tiger_Moth_%28G-ANEL%29_%287990159283%29.jpg/800px-De_Havilland_DH.82A_Tiger_Moth_%28G-ANEL%29_%287990159283%29.jpg')"
+                  >
+                    <img
+                      src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/De_Havilland_DH.82A_Tiger_Moth_%28G-ANEL%29_%287990159283%29.jpg/800px-De_Havilland_DH.82A_Tiger_Moth_%28G-ANEL%29_%287990159283%29.jpg"
+                      alt="de Havilland DH.82 biplane aircraft in flight"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1559060017-445fb9722f2a?auto=format&fit=crop&w=900&q=80';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: de Havilland DH.82 biplane airframe</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 6: 1960s Cold War Recon -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#0284C7]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">1960s – 1970s</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: MODERN // COLD WAR RECONNAISSANCE</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-white text-slate-900">Ryan Model 147 Lightning Bug</h3>
+                  <p class="text-sm text-slate-700">
+                    After Francis Gary Powers’ U-2 spy plane was shot down in 1960, strategists accelerated unmanned reconnaissance. Adapted from jet-powered Firebee target drones, the <strong>Ryan Model 147 Lightning Bug</strong> flew over 3,400 high-altitude photographic and electronic-intelligence sorties across Southeast Asia and China, recovering film canisters via mid-air parachute capture.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('Ryan Firebee / Model 147 Lightning Bug Reconnaissance Drone', 'Jet-powered Cold War unmanned reconnaissance aircraft launched from air-carrier planes for high-altitude surveillance.', 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/34/Ryan_AQM-34L_Firebee_USAF.jpg/800px-Ryan_AQM-34L_Firebee_USAF.jpg')"
+                  >
+                    <img
+                      src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/34/Ryan_AQM-34L_Firebee_USAF.jpg/800px-Ryan_AQM-34L_Firebee_USAF.jpg"
+                      alt="Archival photo of Ryan AQM-34L Firebee Lightning Bug reconnaissance drone"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=900&q=80';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Archival Photo: Ryan AQM-34L Lightning Bug</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 7: 1995 MQ-1 Predator -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#0284C7]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">1995 – 2001</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: MODERN // SATCOM &amp; ARMED UCAVS</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">General Atomics MQ-1 Predator</h3>
+                  <p class="text-sm text-slate-700">
+                    Entering service in 1995, the <strong>MQ-1 Predator</strong> introduced beyond-line-of-sight satellite datalinks (SATCOM) and 24-hour endurance, allowing pilots in Nevada to fly missions half a world away. Arming the Predator with AGM-114 Hellfire missiles in 2001 marked the definitive birth of the modern armed Unmanned Combat Aerial Vehicle (UCAV).
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('General Atomics MQ-1 Predator MALE UAV (1995)', 'Satellite-linked Medium-Altitude Long-Endurance (MALE) UAV equipped with electro-optical/infrared targeting turret and precision munitions.', 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/MQ-1_Predator_unmanned_aircraft.jpg/800px-MQ-1_Predator_unmanned_aircraft.jpg')"
+                  >
+                    <img
+                      src="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/MQ-1_Predator_unmanned_aircraft.jpg/800px-MQ-1_Predator_unmanned_aircraft.jpg"
+                      alt="MQ-1 Predator unmanned aerial vehicle in flight"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1517976487492-5750f3195933?auto=format&fit=crop&w=900&q=80';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: MQ-1 Predator MALE UAV in flight</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 8: 2013 Consumer Revolution -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-white border-2 border-[#D97706]"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-amber-100 text-[#B45309] font-display text-xs font-bold">2013</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#0369A1]">ERA: MODERN // CIVILIAN DEMOCRATIZATION</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">DJI Phantom Series &amp; Ready-to-Fly Quadcopters</h3>
+                  <p class="text-sm text-slate-700">
+                    Miniaturized smartphone MEMS gyroscopes, affordable brushless motors, and lithium-polymer batteries converged in 2013 with the release of the <strong>DJI Phantom</strong>. For the first time, filmmakers, surveyors, and students could fly a GPS-stabilized quadcopter with a 3-axis motorized camera gimbal straight out of the box.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('Ready-to-Fly Consumer Camera Quadcopter (2013)', 'White GPS-stabilized consumer quadcopter with an integrated camera gimbal that democratized aerial photography and mapping.', 'https://images.unsplash.com/photo-1473968512647-3e447244af8f?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1473968512647-3e447244af8f?auto=format&fit=crop&w=900&q=85"
+                      alt="White DJI Phantom style consumer camera quadcopter hovering"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=RTF+Camera+Quadcopter';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: Ready-to-fly GPS camera quadcopter</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Timeline Item 9: 2020s-2026 AI & Swarms -->
+            <article class="timeline-item hud-card p-4 sm:p-5" data-era="modern">
+              <span class="absolute -left-[33px] sm:-left-[41px] top-6 w-4 h-4 rounded-full bg-[#0284C7] border-2 border-white shadow"></span>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                <div class="md:col-span-8 space-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-sky-100 text-[#0369A1] font-display text-xs font-bold">2020s – 2026</span>
+                    <span class="text-[11px] font-hud font-bold uppercase tracking-wider text-[#B45309]">ERA: MODERN // EDGE-AI &amp; SWARM AUTONOMY</span>
+                  </div>
+                  <h3 class="font-hud text-xl font-bold text-slate-900">AI-Driven Autonomy, Visual Navigation &amp; Collaborative Swarms</h3>
+                  <p class="text-sm text-slate-700">
+                    Modern drones are shifting from remote-controlled vehicles to <strong>autonomous flying computers</strong>. Using onboard neural processors, optical-flow visual odometry, and mesh networking, today’s drones navigate inside GPS-denied tunnels or jammed battlefields, coordinate in decentralized swarms, and execute automated infrastructure inspections without continuous human stick input.
+                  </p>
+                </div>
+                <div class="md:col-span-4">
+                  <div
+                    class="img-zoom-wrap border border-slate-200 shadow-sm"
+                    onclick="openLightbox('Coordinated Drone Swarm & Edge-AI Autonomy (2020s–2026)', 'Hundreds of synchronized autonomous drones coordinating spatial positions in real time via mesh telemetry and onboard sensors.', 'https://images.unsplash.com/photo-1579829366248-204fe8413f31?auto=format&fit=crop&w=900&q=85')"
+                  >
+                    <img
+                      src="https://images.unsplash.com/photo-1579829366248-204fe8413f31?auto=format&fit=crop&w=900&q=85"
+                      alt="Autonomous multi-sensor drone flying in coordinated flight"
+                      class="w-full h-36 object-cover"
+                      onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=AI+Drone+Swarm';"
+                    />
+                  </div>
+                  <span class="block text-[10px] font-hud font-semibold text-slate-500 mt-1 text-center">Photo: Modern multi-sensor autonomous UAV</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Did You Know? Box (Section 2) -->
+          <div class="mt-6 rounded-lg bg-sky-50 border-l-4 border-[#0284C7] p-4 flex items-start gap-3.5 shadow-sm">
+            <span class="text-xl leading-none mt-0.5">📡</span>
+            <div class="text-xs sm:text-sm text-slate-800">
+              <strong class="font-hud uppercase tracking-wider text-[#0369A1] block mb-0.5">Did You Know? — Hollywood’s Role in Anti-Jamming Drone Links</strong>
+              In 1942, actress <strong>Hedy Lamarr</strong> and composer <strong>George Antheil</strong> patented a <em>"Secret Communication System"</em> using synchronized piano-roll perforations to rapidly hop radio frequencies so enemy forces could not jam radio-guided torpedoes. That exact principle—<strong>Frequency-Hopping Spread Spectrum (FHSS)</strong>—protects modern drone control links against signal interference and jamming today.
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 3: TYPES OF DRONES [Phase: Prototype — REAL DRONE PHOTOS]
+             ================================================================== -->
+        <section id="sec-types" class="article-section reveal-section scroll-mt-24">
+          <div class="wiki-heading">
+            <div>
+              <span class="hud-label">PHASE 04 // PROTOTYPE — AIRFRAMES &amp; MISSION ROLES</span>
+              <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">3. Types of Drones</h2>
+            </div>
+            <!-- Category Filter Tabs -->
+            <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter drone types">
+              <button class="type-btn active px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-[#0284C7] text-white" data-cat="all">All (14)</button>
+              <button class="type-btn px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-white border border-slate-300 text-slate-700 hover:border-[#0284C7]" data-cat="airframe">Airframes (5)</button>
+              <button class="type-btn px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-white border border-slate-300 text-slate-700 hover:border-[#0284C7]" data-cat="military">Military (4)</button>
+              <button class="type-btn px-3 py-1 rounded text-xs font-hud font-bold uppercase bg-white border border-slate-300 text-slate-700 hover:border-[#0284C7]" data-cat="civil">Civil &amp; Commercial (5)</button>
+            </div>
+          </div>
+
+          <p class="text-sm sm:text-base text-slate-700 mb-6">
+            In engineering design, there is no single "best" drone shape—every airframe represents a deliberate trade-off between <strong>hover agility</strong>, <strong>forward flight efficiency</strong>, <strong>payload capacity</strong>, and <strong>cost</strong>. Explore real photographs and specifications of the 14 primary airframe, military, and commercial drone categories below.
+          </p>
+
+          <!-- Dynamic Cards Grid with REAL DRONE PHOTOS -->
+          <div id="drone-types-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 mb-10"></div>
+
+          <!-- Comparison Table -->
+          <div class="hud-card hud-brackets p-4 sm:p-5 overflow-hidden bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="font-hud text-lg font-bold text-slate-900 uppercase">Table 3.1 // Airframe Performance Trade-Off Matrix</h3>
+              <span class="hud-label text-[11px]">ENGINEERING BENCHMARK</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm border-collapse min-w-[680px]">
+                <thead>
+                  <tr class="bg-[#EBF1F8] text-[#0369A1] font-hud uppercase border-b border-slate-300">
+                    <th class="p-3">Airframe Type</th>
+                    <th class="p-3">Typical Endurance</th>
+                    <th class="p-3">Operational Range</th>
+                    <th class="p-3">Payload Capacity</th>
+                    <th class="p-3">Relative Cost</th>
+                    <th class="p-3">Best Use Case</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 text-slate-700">
+                  <tr class="hover:bg-sky-50/60 transition">
+                    <td class="p-3 font-semibold text-slate-900">Multirotor (Quad/Hexa/Octo)</td>
+                    <td class="p-3">20 – 45 mins</td>
+                    <td class="p-3">2 – 15 km</td>
+                    <td class="p-3">0.5 – 20 kg</td>
+                    <td class="p-3 text-emerald-700 font-semibold">Low – Medium</td>
+                    <td class="p-3">Aerial filming, close inspection, spraying</td>
+                  </tr>
+                  <tr class="hover:bg-sky-50/60 transition">
+                    <td class="p-3 font-semibold text-slate-900">Fixed-Wing</td>
+                    <td class="p-3">1 – 24+ hours</td>
+                    <td class="p-3">30 – 1,500+ km</td>
+                    <td class="p-3">1 – 500+ kg</td>
+                    <td class="p-3 text-amber-700 font-semibold">Medium – Very High</td>
+                    <td class="p-3">Large-area mapping, border ISR, pipelines</td>
+                  </tr>
+                  <tr class="hover:bg-sky-50/60 transition">
+                    <td class="p-3 font-semibold text-slate-900">Single-Rotor Helicopter</td>
+                    <td class="p-3">45 – 120 mins</td>
+                    <td class="p-3">10 – 100 km</td>
+                    <td class="p-3">10 – 150 kg</td>
+                    <td class="p-3 text-amber-700 font-semibold">High</td>
+                    <td class="p-3">Heavy LiDAR payloads, maritime logistics</td>
+                  </tr>
+                  <tr class="hover:bg-sky-50/60 transition">
+                    <td class="p-3 font-semibold text-slate-900">Hybrid VTOL (Tilt-Rotor / Quad-Plane)</td>
+                    <td class="p-3">1.5 – 6 hours</td>
+                    <td class="p-3">50 – 300 km</td>
+                    <td class="p-3">2 – 30 kg</td>
+                    <td class="p-3 text-amber-700 font-semibold">Medium – High</td>
+                    <td class="p-3">Medical delivery &amp; corridor mapping without runway</td>
+                  </tr>
+                  <tr class="hover:bg-sky-50/60 transition">
+                    <td class="p-3 font-semibold text-slate-900">Nano &amp; Micro (&le;2 kg)</td>
+                    <td class="p-3">10 – 30 mins</td>
+                    <td class="p-3">0.5 – 4 km</td>
+                    <td class="p-3">10 – 250 g</td>
+                    <td class="p-3 text-emerald-700 font-semibold">Very Low – Medium</td>
+                    <td class="p-3">Indoor reconnaissance, STEM education, hobby</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Did You Know? Box (Section 3) -->
+          <div class="mt-6 rounded-lg bg-amber-50 border-l-4 border-[#D97706] p-4 flex items-start gap-3.5 shadow-sm">
+            <span class="text-xl leading-none mt-0.5">⚙️</span>
+            <div class="text-xs sm:text-sm text-slate-800">
+              <strong class="font-hud uppercase tracking-wider text-[#B45309] block mb-0.5">Did You Know? — Why Quadcopters Have Two CW &amp; Two CCW Propellers</strong>
+              By Newton’s Third Law, when a motor spins a propeller clockwise (CW), the drone’s body wants to spin counter-clockwise (CCW) in reaction. A traditional helicopter uses a vertical tail rotor to stop itself from spinning. A quadcopter solves this elegantly with zero extra moving parts: two diagonally opposite motors spin <strong>clockwise</strong> and the other two spin <strong>counter-clockwise</strong>, canceling torque automatically!
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 4: PARTS OF A DRONE [Phase: Prototype — Anatomy & Subsystems]
+             ================================================================== -->
+        <section id="sec-parts" class="article-section reveal-section scroll-mt-24">
+          <div class="wiki-heading">
+            <div>
+              <span class="hud-label">PHASE 04 // PROTOTYPE — HARDWARE ANATOMY</span>
+              <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">4. Parts of a Drone (Interactive Anatomy)</h2>
+            </div>
+            <span class="text-xs font-hud font-bold px-2.5 py-1 rounded bg-amber-100 border border-amber-500/40 text-[#B45309]">CLICK ANY HOTSPOT [01–12]</span>
+          </div>
+
+          <p class="text-sm sm:text-base text-slate-700 mb-6">
+            A modern multirotor UAV packs aerospace avionics, power electronics, and precision sensors into a compact airframe. Click or hover over any of the <strong class="text-[#0284C7]">12 numbered telemetry hotspots</strong> on the blueprint below—or browse the full subsystem directory with real component photos underneath—to inspect what each part is, what it does, and a key technical fact.
+          </p>
+
+          <!-- Interactive Blueprint + Active Telemetry Inspector -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch mb-8">
+            <!-- Left: Interactive Annotated Light Blueprint Diagram -->
+            <div class="lg:col-span-7 hud-card hud-brackets p-4 flex flex-col justify-between bg-[#F8FAFC]">
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold text-[#0369A1] mb-2">
+                <span>FIG 4.1 // QUADCOPTER SUBSYSTEM SCHEMATIC</span>
+                <span class="text-slate-500">HOVER OR TAP NODES</span>
+              </div>
+
+              <svg id="drone-blueprint-svg" class="w-full h-auto max-h-[410px] mx-auto select-none" viewBox="0 0 520 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Interactive annotated quadcopter diagram with 12 numbered component hotspots">
+                <!-- Background Calibration Circles -->
+                <circle cx="260" cy="210" r="185" stroke="#0284C7" stroke-opacity="0.2" stroke-dasharray="5 5" />
+                <circle cx="260" cy="210" r="120" stroke="#0284C7" stroke-opacity="0.15" />
+                <line x1="260" y1="15" x2="260" y2="405" stroke="#0284C7" stroke-opacity="0.14" />
+                <line x1="30" y1="210" x2="490" y2="210" stroke="#0284C7" stroke-opacity="0.14" />
+
+                <!-- 1. Carbon Fiber Frame Arms -->
+                <path d="M115 95 L405 325" stroke="#334155" stroke-width="18" stroke-linecap="round" />
+                <path d="M405 95 L115 325" stroke="#334155" stroke-width="18" stroke-linecap="round" />
+                <path d="M115 95 L405 325" stroke="#38BDF8" stroke-opacity="0.6" stroke-width="2" />
+                <path d="M405 95 L115 325" stroke="#38BDF8" stroke-opacity="0.6" stroke-width="2" />
+
+                <!-- 4. ESCs mounted on arms -->
+                <rect x="162" y="132" width="26" height="16" rx="3" transform="rotate(38 162 132)" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" />
+                <rect x="338" y="122" width="26" height="16" rx="3" transform="rotate(-38 338 122)" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" />
+                <rect x="152" y="274" width="26" height="16" rx="3" transform="rotate(-38 152 274)" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" />
+                <rect x="348" y="264" width="26" height="16" rx="3" transform="rotate(38 348 264)" fill="#FFFFFF" stroke="#D97706" stroke-width="1.8" />
+
+                <!-- 3. Propeller Discs (4 corners) -->
+                <circle cx="115" cy="95" r="56" fill="#0284C7" fill-opacity="0.08" stroke="#0284C7" stroke-opacity="0.55" stroke-dasharray="6 4" />
+                <ellipse cx="115" cy="95" rx="52" ry="7" transform="rotate(-25 115 95)" fill="#0284C7" fill-opacity="0.35" />
+
+                <circle cx="405" cy="95" r="56" fill="#0284C7" fill-opacity="0.08" stroke="#0284C7" stroke-opacity="0.55" stroke-dasharray="6 4" />
+                <ellipse cx="405" cy="95" rx="52" ry="7" transform="rotate(25 405 95)" fill="#0284C7" fill-opacity="0.35" />
+
+                <circle cx="115" cy="325" r="56" fill="#D97706" fill-opacity="0.08" stroke="#D97706" stroke-opacity="0.55" stroke-dasharray="6 4" />
+                <ellipse cx="115" cy="325" rx="52" ry="7" transform="rotate(25 115 325)" fill="#D97706" fill-opacity="0.35" />
+
+                <circle cx="405" cy="325" r="56" fill="#D97706" fill-opacity="0.08" stroke="#D97706" stroke-opacity="0.55" stroke-dasharray="6 4" />
+                <ellipse cx="405" cy="325" rx="52" ry="7" transform="rotate(-25 405 325)" fill="#D97706" fill-opacity="0.35" />
+
+                <!-- 2. Brushless Motor Hubs -->
+                <circle cx="115" cy="95" r="13" fill="#FFFFFF" stroke="#D97706" stroke-width="2.5" />
+                <circle cx="405" cy="95" r="13" fill="#FFFFFF" stroke="#D97706" stroke-width="2.5" />
+                <circle cx="115" cy="325" r="13" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.5" />
+                <circle cx="405" cy="325" r="13" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.5" />
+
+                <!-- Central Chassis Body -->
+                <rect x="206" y="138" width="108" height="144" rx="18" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.5" />
+                <!-- 6. LiPo Battery Pack (Rear/Center) -->
+                <rect x="224" y="218" width="72" height="48" rx="6" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8" />
+                <text x="260" y="246" fill="#B45309" font-family="monospace" font-size="10" font-weight="700" text-anchor="middle">LiPo 6S</text>
+
+                <!-- 5. Flight Controller & 8. IMU Stack -->
+                <rect x="232" y="168" width="56" height="42" rx="5" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.8" />
+                <circle cx="260" cy="189" r="9" fill="#0284C7" fill-opacity="0.25" stroke="#0284C7" />
+
+                <!-- 7. GPS Mast Puck -->
+                <circle cx="305" cy="152" r="14" fill="#FFFFFF" stroke="#0284C7" stroke-width="2" />
+                <text x="305" y="155" fill="#0369A1" font-family="monospace" font-size="8" font-weight="700" text-anchor="middle">GPS</text>
+
+                <!-- 9. Camera & 3-Axis Gimbal (Front Nose) -->
+                <rect x="236" y="108" width="48" height="26" rx="6" fill="#E2E8F0" stroke="#0284C7" stroke-width="2" />
+                <circle cx="260" cy="116" r="9" fill="#0284C7" fill-opacity="0.25" stroke="#0284C7" stroke-width="2" />
+
+                <!-- 11. Front Obstacle Sensors -->
+                <circle cx="222" cy="134" r="5" fill="#D97706" />
+                <circle cx="298" cy="134" r="5" fill="#D97706" />
+
+                <!-- 10. Receiver Antennas (Rear) -->
+                <line x1="234" y1="282" x2="216" y2="312" stroke="#0284C7" stroke-width="2.2" />
+                <line x1="286" y1="282" x2="304" y2="312" stroke="#0284C7" stroke-width="2.2" />
+
+                <!-- 12. Underslung Payload Bracket Indicator -->
+                <rect x="242" y="274" width="36" height="12" rx="3" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5" />
+
+                <!-- Hotspots Group (Populated & Interactive via JS) -->
+                <g id="hotspot-nodes"></g>
+              </svg>
+
+              <div class="text-[11px] text-slate-600 flex justify-between pt-2 border-t border-slate-200 font-hud font-bold">
+                <span>ACTIVE NODE: <strong id="active-node-label" class="text-[#0284C7]">05. FLIGHT CONTROLLER</strong></span>
+                <span>12 SUBSYSTEMS MAPPED</span>
+              </div>
+            </div>
+
+            <!-- Right: Active Component Telemetry Readout Card -->
+            <div class="lg:col-span-5 hud-card hud-brackets p-5 flex flex-col justify-between bg-white">
+              <div id="part-detail-panel" class="space-y-4">
+                <!-- Populated dynamically by JS -->
+              </div>
+
+              <!-- Quick Next/Prev Part Navigation -->
+              <div class="pt-4 mt-4 border-t border-slate-200 flex items-center justify-between">
+                <button id="prev-part-btn" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 text-xs font-hud font-bold uppercase text-slate-800 hover:border-[#0284C7] hover:text-[#0284C7] transition">
+                  ← Prev Part
+                </button>
+                <span id="part-counter" class="text-xs font-hud font-bold text-slate-500">PART 05 / 12</span>
+                <button id="next-part-btn" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 text-xs font-hud font-bold uppercase text-slate-800 hover:border-[#0284C7] hover:text-[#0284C7] transition">
+                  Next Part →
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Complete 12-Component Reference Directory (With Real Hardware Photos) -->
+          <div class="space-y-3">
+            <h3 class="font-hud text-xl font-bold text-slate-900 uppercase">Complete 12-Subsystem Visual &amp; Technical Directory</h3>
+            <div id="parts-directory-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+          </div>
+
+          <!-- Did You Know? Box (Section 4) -->
+          <div class="mt-6 rounded-lg bg-sky-50 border-l-4 border-[#0284C7] p-4 flex items-start gap-3.5 shadow-sm">
+            <span class="text-xl leading-none mt-0.5">⚡</span>
+            <div class="text-xs sm:text-sm text-slate-800">
+              <strong class="font-hud uppercase tracking-wider text-[#0369A1] block mb-0.5">Did You Know? — 1,000+ Calculations Every Second</strong>
+              Unlike an airplane whose wings naturally stabilize it, a quadcopter is aerodynamically unstable—if its flight controller stopped adjusting motor speeds for just <strong>0.1 seconds</strong>, the drone would flip over. Modern flight controllers run <strong>PID (Proportional–Integral–Derivative)</strong> control loops at 1,000 Hz to 8,000 Hz, micro-correcting each motor thousands of times per second!
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 5: USE OF DRONES IN INDIAN AVIATION [Phase: Test — India]
+             ================================================================== -->
+        <section id="sec-india" class="article-section reveal-section scroll-mt-24">
+          <div class="wiki-heading">
+            <div>
+              <span class="hud-label hud-label-amber">PHASE 05 // TEST — REAL-WORLD DEPLOYMENT IN INDIA</span>
+              <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">5. Use of Drones in Indian Aviation</h2>
+            </div>
+            <span class="text-xs font-hud font-bold px-2.5 py-1 rounded bg-amber-100 border border-amber-500/40 text-[#B45309]">DGCA // MAKE IN INDIA</span>
+          </div>
+
+          <p class="text-sm sm:text-base text-slate-700 mb-6">
+            India has emerged as one of the fastest-growing drone ecosystems in the world. Following major regulatory reforms in 2021 and targeted industrial incentives, unmanned aircraft have transitioned from restricted hobbyist gadgets into critical national infrastructure across Indian farms, rural land registries, healthcare logistics, and border defence.
+          </p>
+
+          <!-- India Key Metrics Strip (Animated Counters) -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+            <div class="hud-card hud-brackets p-4 text-center bg-white">
+              <span class="hud-label text-[10px] block">PLI SCHEME OUTLAY</span>
+              <span class="font-display text-2xl sm:text-3xl font-extrabold text-[#D97706] stat-counter" data-target="120" data-prefix="₹" data-suffix=" Cr">₹0 Cr</span>
+              <span class="block text-[11px] text-slate-600 mt-0.5">20% Value-Addition Incentive</span>
+            </div>
+            <div class="hud-card hud-brackets p-4 text-center bg-white">
+              <span class="hud-label text-[10px] block">DRONE WEIGHT CLASSES</span>
+              <span class="font-display text-2xl sm:text-3xl font-extrabold text-[#0284C7] stat-counter" data-target="5" data-suffix=" Tiers">0</span>
+              <span class="block text-[11px] text-slate-600 mt-0.5">Nano (&le;250g) to Large (&gt;150kg)</span>
+            </div>
+            <div class="hud-card hud-brackets p-4 text-center bg-white">
+              <span class="hud-label text-[10px] block">GREEN ZONE AIRSPACE</span>
+              <span class="font-display text-2xl sm:text-3xl font-extrabold text-emerald-600 stat-counter" data-target="90" data-suffix="%+">0%</span>
+              <span class="block text-[11px] text-slate-600 mt-0.5">No Prior Flight Permission</span>
+            </div>
+            <div class="hud-card hud-brackets p-4 text-center bg-white">
+              <span class="hud-label text-[10px] block">INDIAN DRONE STARTUPS</span>
+              <span class="font-display text-2xl sm:text-3xl font-extrabold text-[#0284C7] stat-counter" data-target="400" data-suffix="+">0+</span>
+              <span class="block text-[11px] text-slate-600 mt-0.5">Indigenous R&amp;D &amp; Manufacturing</span>
+            </div>
+          </div>
+
+          <!-- Regulatory Framework & Weight Classification -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
+            <div class="lg:col-span-7 hud-card p-5 space-y-3 bg-white">
+              <h3 class="font-hud text-xl font-bold text-[#0369A1] uppercase">Regulatory Framework: DGCA &amp; Drone Rules 2021</h3>
+              <p class="text-sm text-slate-700">
+                Civil drone operations in India are governed by the <strong class="text-slate-950">Directorate General of Civil Aviation (DGCA)</strong> under the liberalized <strong class="text-slate-950">Drone Rules, 2021</strong> (and the Drone Amendment Rules, 2022, which abolished the mandatory requirement of a pilot licence for non-commercial Nano and Micro drone operations).
+              </p>
+              <ul class="space-y-2 text-sm text-slate-700">
+                <li><strong class="text-[#B45309]">• Digital Sky Platform:</strong> India’s single-window online portal for Unique Identification Number (UIN) registration, Type Certification, and an interactive airspace map divided into <strong>Green Zones</strong> (up to 400 ft / 120 m with no prior permission), <strong>Yellow Zones</strong> (controlled airspace near airports requiring ATC clearance), and <strong>Red Zones</strong> (strict no-drone areas over strategic/border sites).</li>
+                <li><strong class="text-[#B45309]">• PLI Scheme &amp; Import Ban (2022):</strong> To build domestic manufacturing, the Government of India launched a <strong>₹120 Crore Production-Linked Incentive (PLI)</strong> scheme and prohibited the import of foreign completely-built-up (CBU) drones (with exemptions for R&amp;D, defence, and security), while keeping drone components open for import.</li>
+              </ul>
+            </div>
+
+            <!-- 5 DGCA Weight Categories Table -->
+            <div class="lg:col-span-5 hud-card p-5 bg-white">
+              <h3 class="font-hud text-lg font-bold text-[#B45309] uppercase mb-3">DGCA Weight Classification</h3>
+              <table class="w-full text-xs border-collapse">
+                <thead>
+                  <tr class="bg-[#EBF1F8] text-[#0369A1] font-hud uppercase border-b border-slate-300">
+                    <th class="p-2 text-left">Category</th>
+                    <th class="p-2 text-left">All-Up Weight</th>
+                    <th class="p-2 text-left">Key Rule</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 text-slate-700">
+                  <tr>
+                    <td class="p-2 font-bold text-slate-950">1. Nano</td>
+                    <td class="p-2">&le; 250 grams</td>
+                    <td class="p-2 text-emerald-700 font-semibold">No UIN/RPC needed (&lt;50 ft)</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-slate-950">2. Micro</td>
+                    <td class="p-2">&gt; 250 g to 2 kg</td>
+                    <td class="p-2">UIN required; RPC for commercial</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-slate-950">3. Small</td>
+                    <td class="p-2">&gt; 2 kg to 25 kg</td>
+                    <td class="p-2">Standard agri &amp; survey workhorse</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-slate-950">4. Medium</td>
+                    <td class="p-2">&gt; 25 kg to 150 kg</td>
+                    <td class="p-2">Heavy cargo &amp; industrial UAVs</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-slate-950">5. Large</td>
+                    <td class="p-2">&gt; 150 kg</td>
+                    <td class="p-2">Full aircraft airworthiness rules</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Civil vs Defence Uses in India (Two-Column Cards with Real Field Photos) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Civil Uses in India -->
+            <div class="hud-card hud-brackets p-5 space-y-3.5 bg-white">
+              <div class="flex items-center justify-between">
+                <h3 class="font-hud text-xl font-bold text-[#0284C7] uppercase">Civil &amp; Public-Sector Applications</h3>
+                <span class="text-xs font-hud font-bold text-slate-500">NATION BUILDING</span>
+              </div>
+              <!-- Real Photo Grid for Indian Civil Applications -->
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Kisan Agri-Drones & Namo Drone Didi', 'Agricultural spraying drones apply Nano Urea and crop nutrients across 1 acre in under 10 minutes, saving up to 90% water.', 'https://images.unsplash.com/photo-1586771107445-d3ca888129ff?auto=format&fit=crop&w=1000&q=85')">
+                  <img src="https://images.unsplash.com/photo-1586771107445-d3ca888129ff?auto=format&fit=crop&w=700&q=85" alt="Agricultural spraying drone over green crop field" class="w-full h-32 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Kisan+Agri+Drone';" />
+                </div>
+                <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('SVAMITVA Rural Land Mapping & Survey Drones', 'RTK survey drones capture centimeter-accurate aerial maps of rural villages for legal property card issuance.', 'https://images.unsplash.com/photo-1506947411487-a56738267384?auto=format&fit=crop&w=1000&q=85')">
+                  <img src="https://images.unsplash.com/photo-1506947411487-a56738267384?auto=format&fit=crop&w=700&q=85" alt="Survey mapping quadcopter flying over landscape" class="w-full h-32 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=SVAMITVA+Survey+Drone';" />
+                </div>
+              </div>
+              <ul class="space-y-2.5 text-sm text-slate-700">
+                <li><strong class="text-slate-950">• Agriculture (Kisan Drones &amp; Namo Drone Didi):</strong> Drones spray liquid fertilizers like Nano Urea across 1 acre in ~7–10 minutes, cutting water usage by up to 90% and protecting farmers from chemical exposure.</li>
+                <li><strong class="text-slate-950">• SVAMITVA Land Mapping:</strong> Survey of India uses survey-grade RTK drones to generate high-resolution orthomosaic maps of rural inhabited areas, issuing legal property cards to millions of villagers.</li>
+                <li><strong class="text-slate-950">• Medical Logistics ("Medicine from the Sky"):</strong> ICMR and state governments have demonstrated Beyond Visual Line of Sight (BVLOS) delivery of vaccines and blood units across hilly terrain in Telangana, Arunachal Pradesh, and Himachal Pradesh.</li>
+                <li><strong class="text-slate-950">• Disaster Relief &amp; Infrastructure:</strong> NDRF teams deploy thermal drones during floods and landslides, while Indian Railways and PowerGrid inspect tracks and high-voltage transmission lines.</li>
+              </ul>
+            </div>
+
+            <!-- Defence Uses in India -->
+            <div class="hud-card hud-brackets p-5 space-y-3.5 bg-white">
+              <div class="flex items-center justify-between">
+                <h3 class="font-hud text-xl font-bold text-[#D97706] uppercase">Indian Defence &amp; DRDO Programmes</h3>
+                <span class="text-xs font-hud font-bold text-slate-500">STRATEGIC ISR</span>
+              </div>
+              <!-- Real Photo Grid for Indian Defence & Strategic ISR -->
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('IAI Heron MALE Strategic Reconnaissance UAV', 'Operated by the Indian Armed Forces for high-altitude persistent border surveillance and maritime patrol.', 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/IAI_Heron_1_in_flight_2.jpg/800px-IAI_Heron_1_in_flight_2.jpg')">
+                  <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/45/IAI_Heron_1_in_flight_2.jpg/800px-IAI_Heron_1_in_flight_2.jpg" alt="IAI Heron strategic reconnaissance UAV in flight" class="w-full h-32 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/B45309?text=Strategic+ISR+UAV';" />
+                </div>
+                <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Tactical Infantry Reconnaissance & Loitering UAVs', 'Portable tactical UAVs and indigenous loitering munitions deployed for high-altitude Himalayan surveillance.', 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Boeing_Insitu_ScanEagle.jpg/800px-Boeing_Insitu_ScanEagle.jpg')">
+                  <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Boeing_Insitu_ScanEagle.jpg/800px-Boeing_Insitu_ScanEagle.jpg" alt="Tactical fixed-wing defence reconnaissance drone" class="w-full h-32 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/B45309?text=Tactical+Defence+UAV';" />
+                </div>
+              </div>
+              <ul class="space-y-2.5 text-sm text-slate-700">
+                <li><strong class="text-slate-950">• DRDO Indigenous UAVs:</strong> India’s Defence Research and Development Organisation develops tactical and MALE platforms including <strong>Rustom-I</strong>, <strong>Tapas-BH-201</strong>, the armed <strong>Archer-NG</strong>, and the stealth flying-wing <strong>Ghatak UCAV</strong> (preceded by the Autonomous Flying Wing Technology Demonstrator).</li>
+                <li><strong class="text-slate-950">• Strategic ISR Fleet:</strong> The Indian Armed Forces operate <strong>IAI Heron Mk II</strong> and <strong>Searcher</strong> UAVs for high-altitude border surveillance across the Himalayas and maritime patrol in the Indian Ocean Region.</li>
+                <li><strong class="text-slate-950">• Loitering Munitions &amp; Swarms:</strong> Alongside imported <strong>IAI Harop</strong> anti-radiation loitering munitions, the Indian Army has inducted indigenous <strong>Nagastra-1</strong> man-portable loitering munitions and AI-enabled offensive/reconnaissance drone swarms developed by Indian startups.</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Did You Know? Box (Section 5) -->
+          <div class="mt-6 rounded-lg bg-amber-50 border-l-4 border-[#D97706] p-4 flex items-start gap-3.5 shadow-sm">
+            <span class="text-xl leading-none mt-0.5">🇮🇳</span>
+            <div class="text-xs sm:text-sm text-slate-800">
+              <strong class="font-hud uppercase tracking-wider text-[#B45309] block mb-0.5">Did You Know? — One of the World’s Largest Drone Mapping Drives</strong>
+              Under India’s <strong>SVAMITVA Scheme</strong> (Survey of Villages and Mapping with Improvised Technology in Village Areas), drone surveys have been completed across more than <strong>3.1 lakh (310,000+) villages</strong>, producing 5-centimeter-accuracy digital maps that empower rural homeowners to use property cards for bank credit and resolve land disputes.
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 6: LATER UPDATES IN THE DRONE INDUSTRY [Phase: Reflect]
+             ================================================================== -->
+        <section id="sec-updates" class="article-section reveal-section scroll-mt-24">
+          <div class="wiki-heading">
+            <div>
+              <span class="hud-label">PHASE 06 // REFLECT &amp; ITERATE — 2024–2026 FRONTIER</span>
+              <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">6. Later Updates in the Drone Industry</h2>
+            </div>
+            <span class="text-xs font-hud font-bold px-2.5 py-1 rounded bg-sky-100 border border-sky-600/30 text-[#0369A1]">INDUSTRY FEED // 2024–2026</span>
+          </div>
+
+          <p class="text-sm sm:text-base text-slate-700 mb-6">
+            Between 2024 and 2026, rapid breakthroughs in edge artificial intelligence, solid-state energy storage, 5G aerial connectivity, and counter-UAS defence have reshaped both commercial aviation and modern security doctrines.
+          </p>
+
+          <!-- News & Updates Card Feed (8 Curated Updates with Clear, Understandable Real Photos) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-10">
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('GPS-Denied Visual Odometry & Neural Obstacle Avoidance', 'Onboard NPU vision sensors allow drones to map dense forests, tunnels, and buildings in real time without GPS.', 'https://images.unsplash.com/photo-1579829366248-204fe8413f31?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1579829366248-204fe8413f31?auto=format&fit=crop&w=800&q=85" alt="AI vision sensor drone navigating complex environment" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Edge-AI+Vision+Drone';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-[#0284C7]">2026 // AI &amp; AUTONOMY</span>
+                <span class="text-slate-500">EDGE COMPUTING</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">GPS-Denied Visual Odometry &amp; Neural Obstacle Avoidance</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                Low-power NPU chips allow drones to run Visual Simultaneous Localization and Mapping (V-SLAM) in real time, flying safely through jammed zones, dense forests, and indoor warehouses without satellite signals.
+              </p>
+            </article>
+
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Collaborative Heterogeneous Drone Swarms', 'Synchronized multi-agent drone swarms coordinate 3D positions via decentralized mesh telemetry.', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=85" alt="Synchronized swarm of drones illuminated in formation" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/B45309?text=Drone+Swarm+Formation';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-[#D97706]">2026 // SWARM TECH</span>
+                <span class="text-slate-500">MULTI-AGENT MESH</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">Collaborative Heterogeneous Drone Swarms</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                Instead of one operator per drone, single ground stations now task 20–100+ mixed reconnaissance and relay drones that dynamically divide search grids and self-heal communication links if one node drops out.
+              </p>
+            </article>
+
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Counter-UAS Airspace Defence & Radar Tracking', 'Multi-sensor radar, RF direction-finders, and directed-energy interceptors protect airports and critical infrastructure.', 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=800&q=85" alt="Radar and global airspace telemetry monitoring network" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/B45309?text=Counter-UAS+Radar';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-[#D97706]">2025–2026 // COUNTER-UAS</span>
+                <span class="text-slate-500">AIRSPACE DEFENCE</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">High-Energy Lasers, Microwaves &amp; Interceptor Drones</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                Because firing multi-million-dollar missiles at low-cost drones is unsustainable, defence agencies have fielded directed-energy lasers, high-power microwave swarm disruptors, and high-speed kinetic interceptor quadcopters.
+              </p>
+            </article>
+
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Electric Vertical Takeoff & Landing (eVTOL) Air Taxis', 'Multi-rotor passenger eVTOL prototypes bring distributed electric drone propulsion to urban air mobility.', 'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=800&q=85" alt="Urban skyline representing electric vertical takeoff air taxi mobility" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=eVTOL+Urban+Air+Mobility';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-[#0284C7]">2025–2026 // URBAN AIR MOBILITY</span>
+                <span class="text-slate-500">eVTOL AIR TAXIS</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">Electric Air Taxis Advance Toward Commercial Certification</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                Scaled-up passenger multirotor and tilt-propeller eVTOL aircraft (such as Joby, Archer, and Indian eVTOL prototypes like Sarla Aviation’s Shunya) are progressing through flight-testing for quiet intra-city shuttle routes.
+              </p>
+            </article>
+
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('5G-Connected Drones & Satellite BVLOS Telemetry', 'Cellular 5G modems and LEO satellite datalinks enable continent-wide Beyond Visual Line of Sight operations.', 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=800&q=85" alt="Low-Earth-Orbit satellite communications over Earth" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=5G+and+SATCOM+BVLOS';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-[#0284C7]">2025 // CONNECTIVITY</span>
+                <span class="text-slate-500">CELLULAR BVLOS</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">5G-Connected Drones &amp; Low-Earth-Orbit SATCOM</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                3GPP-compliant 5G aerial modems and compact LEO satellite terminals enable ultra-low-latency HD video streaming and remote piloting across entire countries over existing cellular towers.
+              </p>
+            </article>
+
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Hydrogen Fuel Cells & High-Density Solid-State Batteries', 'Next-generation clean propulsion pushes multirotor flight endurance from 30 minutes to over 2 hours.', 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1559827260-dc66d52bef19?auto=format&fit=crop&w=800&q=85" alt="Close-up of high-efficiency drone rotor propulsion system" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/047857?text=Clean+Propulsion+Tech';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-emerald-700">2025 // PROPULSION</span>
+                <span class="text-slate-500">CLEAN ENERGY</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">Hydrogen Fuel Cells &amp; Semi-Solid-State Batteries</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                High-density semi-solid-state cells (&gt;320 Wh/kg) and miniature PEM hydrogen fuel cells are pushing multirotor flight times from 30 minutes to over 2 hours with rapid 3-minute refueling.
+              </p>
+            </article>
+
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Autonomous Last-Mile Parcel & Medical Delivery Drones', 'Precision winch-tether drones deliver medical supplies and parcels safely without landing.', 'https://images.unsplash.com/photo-1527977966376-1c8408f9f108?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1527977966376-1c8408f9f108?auto=format&fit=crop&w=800&q=85" alt="Commercial autonomous delivery quadcopter hovering in daylight" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Commercial+Drone+Delivery';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-[#0284C7]">2024–2026 // LOGISTICS</span>
+                <span class="text-slate-500">LAST-MILE</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">Commercial Drone Delivery Scales in Suburbs &amp; Healthcare</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                Automated winch-tether delivery systems lower parcels from 40 meters altitude into backyards and hospital courtyards without landing, completing millions of commercial deliveries worldwide.
+              </p>
+            </article>
+
+            <article class="hud-card p-4 space-y-2.5 bg-white">
+              <div class="img-zoom-wrap border border-slate-200" onclick="openLightbox('Mandatory Remote ID & Unmanned Traffic Management (UTM)', 'Digital airspace license plates and automated UTM corridors prevent mid-air collisions in shared skies.', 'https://images.unsplash.com/photo-1504890001746-a9a68eda46e2?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1504890001746-a9a68eda46e2?auto=format&fit=crop&w=800&q=85" alt="Drone pilot monitoring digital airspace telemetry on controller" class="w-full h-40 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/B45309?text=UTM+and+Remote+ID';" />
+              </div>
+              <div class="flex justify-between items-center text-[11px] font-hud font-bold">
+                <span class="text-[#D97706]">2024–2026 // REGULATION</span>
+                <span class="text-slate-500">UTM &amp; REMOTE ID</span>
+              </div>
+              <h3 class="font-hud text-lg font-bold text-slate-900">Mandatory Remote ID &amp; Automated UTM Airspace</h3>
+              <p class="text-xs sm:text-sm text-slate-700">
+                Global aviation authorities now enforce digital "license plates" (Broadcast/Network Remote ID) integrated into Unmanned Traffic Management (UTM) software to prevent mid-air collisions.
+              </p>
+            </article>
+          </div>
+
+          <!-- Interactive Market Growth Visualization (Global vs India) -->
+          <div class="hud-card hud-brackets p-5 bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <span class="hud-label text-[11px]">FIG 6.1 // MARKET TRAJECTORY ANALYTICS</span>
+                <h3 class="font-hud text-xl font-bold text-slate-900">Global vs. Indian Drone Market Growth (2022–2030P)</h3>
+              </div>
+              <div class="flex gap-2">
+                <button id="chart-mode-global" class="chart-toggle px-3 py-1.5 rounded text-xs font-hud font-bold uppercase bg-[#0284C7] text-white">
+                  Global Market ($B USD)
+                </button>
+                <button id="chart-mode-india" class="chart-toggle px-3 py-1.5 rounded text-xs font-hud font-bold uppercase bg-slate-100 border border-amber-500/40 text-[#B45309] hover:bg-amber-50">
+                  India Ecosystem ($B USD)
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive SVG Bar + Trendline Chart -->
+            <div class="w-full overflow-x-auto bg-[#F8FAFC] rounded-lg border border-slate-200 p-2">
+              <svg id="market-chart-svg" class="w-full h-64 min-w-[540px]" viewBox="0 0 680 250" role="img" aria-label="Interactive bar and line chart showing projected drone market growth from 2022 to 2030"></svg>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 mt-2 border-t border-slate-200 text-xs">
+              <div class="bg-[#F4F7FB] p-3 rounded border border-slate-200">
+                <span class="text-slate-600 block font-hud font-bold">GLOBAL CAGR (2024–2030)</span>
+                <strong class="text-lg font-display text-[#0284C7]">~14.2%</strong>
+                <span class="block text-slate-600 text-[11px]">Projected ~$95B+ by 2030 (Commercial + Defence)</span>
+              </div>
+              <div class="bg-[#F4F7FB] p-3 rounded border border-slate-200">
+                <span class="text-slate-600 block font-hud font-bold">INDIA CAGR (2024–2030)</span>
+                <strong class="text-lg font-display text-[#D97706]">~21.5%</strong>
+                <span class="block text-slate-600 text-[11px]">Driven by Agri-drones, SVAMITVA &amp; Defence</span>
+              </div>
+              <div class="bg-[#F4F7FB] p-3 rounded border border-slate-200">
+                <span class="text-slate-600 block font-hud font-bold">FASTEST GROWING SEGMENT</span>
+                <strong class="text-lg font-display text-emerald-700">Software &amp; AI</strong>
+                <span class="block text-slate-600 text-[11px]">Autonomous analytics &amp; UTM platforms</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Did You Know? Box (Section 6) -->
+          <div class="mt-6 rounded-lg bg-sky-50 border-l-4 border-[#0284C7] p-4 flex items-start gap-3.5 shadow-sm">
+            <span class="text-xl leading-none mt-0.5">🔋</span>
+            <div class="text-xs sm:text-sm text-slate-800">
+              <strong class="font-hud uppercase tracking-wider text-[#0369A1] block mb-0.5">Did You Know? — Hydrogen Flies 4× Longer Than Lithium Batteries</strong>
+              Compressed hydrogen holds roughly <strong>3 to 4 times more usable specific energy</strong> per kilogram than conventional lithium-polymer (LiPo) batteries. A hydrogen fuel-cell quadcopter can inspect over 100 kilometers of powerlines in a single 2-hour flight while emitting only pure water vapor!
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             SECTION 7: CONCLUSION [Phase: Reflect — Synthesis, Ethics & Future]
+             ================================================================== -->
+        <section id="sec-conclusion" class="article-section reveal-section scroll-mt-24">
+          <div class="wiki-heading">
+            <div>
+              <span class="hud-label">PHASE 06 // REFLECT — SYNTHESIS, ETHICS &amp; FUTURE</span>
+              <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 mt-0.5">7. Conclusion &amp; Design Reflection</h2>
+            </div>
+            <span class="text-xs font-hud font-bold px-2.5 py-1 rounded bg-sky-100 border border-sky-600/30 text-[#0369A1]">SEC.07 // SYNTHESIS</span>
+          </div>
+
+          <div class="space-y-4 text-sm sm:text-base text-slate-700 mb-6">
+            <p>
+              Viewing unmanned aerial vehicles through the lens of <strong class="text-[#0284C7]">Design Thinking</strong> reveals that drones are far more than flying cameras or military hardware—they are evolving solutions to a timeless human challenge: <em>how to observe, measure, and act in hazardous or distant spaces without risking human life</em>.
+            </p>
+            <p>
+              From our initial <strong class="text-slate-950">Empathize &amp; Define</strong> inquiry into why humanity creates remote aerial tools, through centuries of <strong class="text-slate-950">Ideation</strong> (from Archytas’ steam pigeon to AI swarms), engineering <strong class="text-slate-950">Prototyping</strong> (balancing airframes and 12 core subsystems), and real-world <strong class="text-slate-950">Testing</strong> across India’s farms and borders, one insight stands clear: <strong class="text-[#B45309]">a drone’s impact is determined not by its propellers, but by the human values encoded into its mission.</strong>
+            </p>
+          </div>
+
+          <!-- Real-World Visual Impact Strip for Section 7 -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+            <figure class="hud-card p-3 bg-white">
+              <div class="img-zoom-wrap border border-slate-200 mb-2" onclick="openLightbox('Sustainable Precision Agriculture', 'Targeted aerial crop monitoring and micro-spraying conserve water and boost rural farm yields.', 'https://images.unsplash.com/photo-1586771107445-d3ca888129ff?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1586771107445-d3ca888129ff?auto=format&fit=crop&w=700&q=85" alt="Agricultural drone hovering over crops" class="w-full h-32 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/047857?text=Precision+Agriculture';" />
+              </div>
+              <figcaption class="text-xs text-slate-700"><strong class="text-emerald-700 font-hud uppercase block">Sustainable Farming:</strong> Reducing water &amp; chemical waste through targeted aerial spraying.</figcaption>
+            </figure>
+
+            <figure class="hud-card p-3 bg-white">
+              <div class="img-zoom-wrap border border-slate-200 mb-2" onclick="openLightbox('Humanitarian Search & Disaster Rescue', 'Thermal and optical drones locate stranded citizens rapidly during floods, landslides, and wildfires.', 'https://images.unsplash.com/photo-1524143986875-3b098d78b363?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1524143986875-3b098d78b363?auto=format&fit=crop&w=700&q=85" alt="Rescue and inspection drone flying over rugged terrain" class="w-full h-32 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/0369A1?text=Disaster+Rescue+UAV';" />
+              </div>
+              <figcaption class="text-xs text-slate-700"><strong class="text-[#0284C7] font-hud uppercase block">Humanitarian Rescue:</strong> Rapid aerial situational awareness in disaster zones.</figcaption>
+            </figure>
+
+            <figure class="hud-card p-3 bg-white">
+              <div class="img-zoom-wrap border border-slate-200 mb-2" onclick="openLightbox('Next-Generation STEM & Ethical Autonomy', 'Engineers and students design responsible, safe unmanned systems for tomorrow’s skies.', 'https://images.unsplash.com/photo-1504890001746-a9a68eda46e2?auto=format&fit=crop&w=1000&q=85')">
+                <img src="https://images.unsplash.com/photo-1504890001746-a9a68eda46e2?auto=format&fit=crop&w=700&q=85" alt="Pilot operating drone flight telemetry controller" class="w-full h-32 object-cover" loading="lazy" onerror="this.onerror=null;this.src='https://placehold.co/600x360/EBF1F8/B45309?text=Responsible+Autonomy';" />
+              </div>
+              <figcaption class="text-xs text-slate-700"><strong class="text-[#D97706] font-hud uppercase block">Human-Centered Design:</strong> Keeping human ethics and safety at the core of autonomy.</figcaption>
+            </figure>
+          </div>
+
+          <!-- Opportunities vs Challenges Matrix -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="hud-card p-5 border-emerald-600/30 bg-white">
+              <h3 class="font-hud text-xl font-bold text-emerald-700 uppercase mb-3">Opportunities Ahead</h3>
+              <ul class="space-y-2 text-sm text-slate-700">
+                <li><strong class="text-slate-950">• Precision Sustainability:</strong> Targeted micro-spraying and crop health analytics reduce chemical runoff and water waste.</li>
+                <li><strong class="text-slate-950">• Rapid Humanitarian Response:</strong> Autonomous drones map earthquake rubble and deliver defibrillators or blood within minutes.</li>
+                <li><strong class="text-slate-950">• High-Skill STEM Careers:</strong> Creates new roles in embedded avionics, GIS mapping, AI computer vision, and remote piloting.</li>
+              </ul>
+            </div>
+
+            <div class="hud-card p-5 border-amber-600/30 bg-white">
+              <h3 class="font-hud text-xl font-bold text-[#B45309] uppercase mb-3">Ethical &amp; Safety Challenges</h3>
+              <ul class="space-y-2 text-sm text-slate-700">
+                <li><strong class="text-slate-950">• Privacy &amp; Surveillance:</strong> High-zoom optical and thermal sensors demand strict data-protection norms over residential areas.</li>
+                <li><strong class="text-slate-950">• Airspace Safety &amp; Noise:</strong> Integrating thousands of low-altitude delivery drones safely alongside manned helicopters and birds.</li>
+                <li><strong class="text-slate-950">• Dual-Use Proliferation:</strong> Preventing commercial off-the-shelf drones from being weaponized by non-state actors or used for smuggling.</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Key Takeaways HUD Box -->
+          <div class="hud-card hud-brackets p-5 sm:p-6 bg-white mb-8">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-2.5 mb-4">
+              <h3 class="font-display text-sm sm:text-base font-bold text-slate-900 uppercase">Key Takeaways // Executive Summary</h3>
+              <span class="hud-label-amber text-xs font-hud font-bold">MISSION DEBRIEF</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-slate-700">
+              <div class="bg-[#F4F7FB] p-3 rounded border border-slate-200">
+                <strong class="text-[#0284C7] font-hud uppercase block">1. System Over Airframe</strong>
+                A drone (UAV) only functions as part of a complete UAS combining sensors, flight control software, human oversight, and secure datalinks.
+              </div>
+              <div class="bg-[#F4F7FB] p-3 rounded border border-slate-200">
+                <strong class="text-[#0284C7] font-hud uppercase block">2. Form Follows Mission</strong>
+                Multirotors excel at hovering precision; fixed-wing and hybrid VTOLs dominate long-range endurance and corridor mapping.
+              </div>
+              <div class="bg-[#F4F7FB] p-3 rounded border border-slate-200">
+                <strong class="text-[#D97706] font-hud uppercase block">3. India’s Policy Catalyst</strong>
+                Drone Rules 2021, Digital Sky, SVAMITVA, and the PLI scheme have unlocked rapid civil and indigenous defence adoption.
+              </div>
+              <div class="bg-[#F4F7FB] p-3 rounded border border-slate-200">
+                <strong class="text-[#D97706] font-hud uppercase block">4. Responsible Autonomy</strong>
+                As AI grants drones greater independence, transparent governance, Remote ID, and human accountability remain indispensable.
+              </div>
+            </div>
+          </div>
+
+          <!-- Did You Know? Box (Section 7) -->
+          <div class="mb-8 rounded-lg bg-amber-50 border-l-4 border-[#D97706] p-4 flex items-start gap-3.5 shadow-sm">
+            <span class="text-xl leading-none mt-0.5">🦋</span>
+            <div class="text-xs sm:text-sm text-slate-800">
+              <strong class="font-hud uppercase tracking-wider text-[#B45309] block mb-0.5">Did You Know? — Biomimicry &amp; Dragonfly-Inspired Ornithopters</strong>
+              Engineers are now studying dragonflies and swifts to build micro flapping-wing drones (<strong>ornithopters</strong>). By twisting flexible wings on every stroke, bio-inspired drones can glide silently, recover instantly from turbulent gusts, and perch on ledges like real birds.
+            </div>
+          </div>
+
+          <!-- Wikipedia-style References & Further Reading -->
+          <div class="hud-card p-5 bg-white">
+            <h3 class="font-hud text-lg font-bold text-slate-900 uppercase border-b border-slate-200 pb-2 mb-3">References &amp; Further Reading</h3>
+            <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700">
+              <li>Ministry of Civil Aviation, Government of India. <em>The Drone Rules, 2021 &amp; Drone (Amendment) Rules, 2022</em>. Gazette of India / Digital Sky Platform (<span class="text-[#0284C7] font-medium">digitalsky.dgca.gov.in</span>).</li>
+              <li>International Civil Aviation Organization (ICAO). <em>Manual on Remotely Piloted Aircraft Systems (RPAS)</em>, Doc 10019.</li>
+              <li>Ministry of Panchayati Raj &amp; Survey of India. <em>SVAMITVA Scheme: Drone Survey &amp; Rural Property Mapping Progress Reports</em>.</li>
+              <li>Defence Research and Development Organisation (DRDO). <em>Aeronautical Development Establishment (ADE) — Tapas-BH-201, Archer-NG &amp; Autonomous Flying Wing Programmes</em>.</li>
+              <li>Newcome, Laurence R. (2004). <em>Unmanned Aviation: A Brief History of Unmanned Aerial Vehicles</em>. American Institute of Aeronautics and Astronautics (AIAA).</li>
+              <li>Valavanis, K. P., &amp; Vachtsevanos, G. J. (2015). <em>Handbook of Unmanned Aerial Vehicles</em>. Springer Reference.</li>
+            </ol>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================================
+       FOOTER & BACK-TO-TOP BUTTON
+       ======================================================================== -->
+  <footer class="border-t border-slate-300 bg-white py-8 px-4 text-center text-xs text-slate-600">
+    <div class="max-w-5xl mx-auto space-y-2">
+      <p class="font-display font-bold text-slate-900 tracking-wider">ARTIFACTS OF ATTACK // DESIGN THINKING UAV ENCYCLOPEDIA</p>
+      <p>Built as an interactive educational resource covering Drone Engineering, Aviation History, Indian DGCA Regulations, and Future Autonomy.</p>
+    </div>
+  </footer>
+
+  <!-- Floating Back-to-Top Button -->
+  <button
+    id="back-to-top"
+    aria-label="Back to top"
+    class="fixed bottom-6 right-6 z-40 hidden w-11 h-11 rounded-lg bg-white border-2 border-[#0284C7] text-[#0284C7] shadow-lg hover:bg-[#0284C7] hover:text-white transition flex items-center justify-center font-bold"
+  >
+    ↑
+  </button>
+
+  <!-- ========================================================================
+       LIGHTBOX MODAL FOR INSPECTING REAL DRONE & HISTORICAL PHOTOGRAPHS
+       ======================================================================== -->
+  <div id="lightbox-modal" class="fixed inset-0 z-50 hidden bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+    <div class="hud-card hud-brackets max-w-3xl w-full p-5 bg-white space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-2.5">
+        <span class="hud-label">HUD PHOTO INSPECTOR // HIGH-RESOLUTION VIEW</span>
+        <button id="close-lightbox" class="px-3 py-1 rounded bg-amber-100 text-[#B45309] hover:bg-amber-200 text-xs font-hud font-bold uppercase">Close [ESC]</button>
+      </div>
+      <h3 id="lightbox-title" class="font-hud text-xl font-bold text-slate-900"></h3>
+      <div id="lightbox-visual" class="bg-slate-100 border border-slate-200 rounded-lg overflow-hidden flex items-center justify-center"></div>
+      <p id="lightbox-caption" class="text-sm text-slate-700"></p>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       JAVASCRIPT: DATA MODELS (WITH REAL DRONE PHOTOS), INTERACTIVE DIAGRAMS & CHARTS
+       ======================================================================== -->
+  <script>
+    /* ========================================================================
+       DATA 1: SECTION 3 — DRONE TYPES (14 CARDS WITH VERIFIED REAL PHOTOGRAPHS)
+       ======================================================================== */
+    const droneTypesData = [
+      // Airframe Architectures (5)
+      {
+        category: "airframe",
+        badge: "AIRFRAME // ROTARY",
+        name: "Multirotor (Quad / Hexa / Octocopter)",
+        desc: "Uses 4, 6, or 8 vertical-axis rotors to generate lift and control pitch, roll, and yaw purely through differential motor speeds. Offers unmatched vertical takeoff, hovering stability, and tight-space maneuverability.",
+        use: "Aerial cinematography, structural inspection, precision agriculture, and indoor mapping.",
+        specs: ["Rotors: 4–8 BLDC", "Endurance: 20–45 min", "Hover Precision: ±0.1m RTK"],
+        img: "https://images.unsplash.com/photo-1508614589041-895b88991e3e?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Multirotor+UAV"
+      },
+      {
+        category: "airframe",
+        badge: "AIRFRAME // AERODYNAMIC",
+        name: "Fixed-Wing UAV",
+        desc: "Generates lift via rigid wings as forward thrust moves air over an airfoil—just like a conventional airplane. Because motors only overcome drag rather than supporting the drone’s full weight, fixed-wings fly far longer and farther.",
+        use: "Large-scale topographic mapping, pipeline corridor surveys, and long-endurance military ISR.",
+        specs: ["Endurance: 1–24+ hrs", "Cruise Speed: 60–180 km/h", "Launch: Catapult / Runway"],
+        img: "https://images.unsplash.com/photo-1559060017-445fb9722f2a?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Fixed-Wing+UAV"
+      },
+      {
+        category: "airframe",
+        badge: "AIRFRAME // HELICOPTER",
+        name: "Single-Rotor Helicopter Drone",
+        desc: "Features one large main overhead rotor for lift and a small tail rotor to counter torque. Large slow-spinning blades are aerodynamically more efficient than small multirotor props and can run on gasoline or heavy fuel.",
+        use: "Heavy-lift LiDAR forestry scanning, maritime cargo resupply, and agricultural spraying.",
+        specs: ["Main Rotor: 1.5–3.5 m", "Payload: 10–150 kg", "Endurance: 45–120 min"],
+        img: "https://images.unsplash.com/photo-1534796636912-3b95b3ab5986?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Single-Rotor+Helicopter+UAV"
+      },
+      {
+        category: "airframe",
+        badge: "AIRFRAME // HYBRID",
+        name: "Hybrid VTOL (Quad-Plane / Tilt-Rotor)",
+        desc: "Combines vertical lift rotors for runway-free takeoff and landing with fixed wings for efficient horizontal cruise. Once airborne, the aircraft transitions smoothly into wing-borne flight.",
+        use: "Beyond-Visual-Line-of-Sight (BVLOS) medical delivery, railway inspection, and coastal patrol.",
+        specs: ["Takeoff: Vertical (0 m)", "Range: 50–300 km", "Endurance: 1.5–6 hrs"],
+        img: "https://images.unsplash.com/photo-1517976487492-5750f3195933?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Hybrid+VTOL+UAV"
+      },
+      {
+        category: "airframe",
+        badge: "AIRFRAME // MINIATURIZED",
+        name: "Nano & Micro Drones (≤2 kg)",
+        desc: "Pocket-sized drones weighing from under 35 grams (such as the Black Hornet nano-helicopter) up to 249g–2kg micro quadcopters. Low kinetic energy makes them safe near people and exempt from heavy licensing.",
+        use: "Close-quarters tactical scouting, indoor confined-space inspection, and STEM education.",
+        specs: ["Weight: 33 g – 2 kg", "Noise: Ultra-low signature", "Deployment: < 30 sec"],
+        img: "https://images.unsplash.com/photo-1527977966376-1c8408f9f108?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Nano+and+Micro+Drone"
+      },
+
+      // Military Categories (4)
+      {
+        category: "military",
+        badge: "MILITARY // ISR",
+        name: "Reconnaissance UAV (MALE / HALE)",
+        desc: "Medium-Altitude Long-Endurance (MALE) and High-Altitude Long-Endurance (HALE) platforms carry electro-optical, infrared, and synthetic-aperture radar (SAR) sensors to monitor borders and maritime zones continuously.",
+        use: "24/7 border surveillance, disaster situational awareness, and artillery target acquisition.",
+        specs: ["Examples: Heron, Tapas", "Altitude: 9,000–18,000 m", "Sensors: EO/IR + SAR"],
+        img: "https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/B45309?text=Reconnaissance+MALE+UAV"
+      },
+      {
+        category: "military",
+        badge: "MILITARY // STRIKE",
+        name: "Combat Drone / UCAV",
+        desc: "Unmanned Combat Aerial Vehicles integrate internal weapons bays or underwing hardpoints to carry precision-guided munitions alongside multi-spectral targeting pods, operating under human-in-the-loop authorization.",
+        use: "Suppression of enemy air defences, precision strike, and high-risk contested airspace missions.",
+        specs: ["Examples: MQ-9, Ghatak", "Payload: 300–1,700 kg", "Link: Encrypted SATCOM"],
+        img: "https://images.unsplash.com/photo-1569629743817-70d8db6c323b?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/B45309?text=Combat+UCAV"
+      },
+      {
+        category: "military",
+        badge: "MILITARY // EXPENDABLE",
+        name: "Loitering Munitions",
+        desc: "Hybrid sensor-munitions that orbit ('loiter') over an area searching for radar emitters or armored targets before diving directly onto the target. Can be aborted mid-flight if no valid target is confirmed.",
+        use: "Counter-battery fire, radar suppression, and infantry squad precision support.",
+        specs: ["Examples: Harop, Nagastra-1", "Endurance: 30 min – 6 hrs", "Guidance: EO + Anti-Radiation"],
+        img: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/B45309?text=Loitering+Munition"
+      },
+      {
+        category: "military",
+        badge: "MILITARY // TRAINING",
+        name: "Target & Decoy Drones",
+        desc: "High-speed jet or piston-powered unmanned aircraft programmed to replicate enemy fighter jets or cruise missiles. Used to train air-defence crews and test surface-to-air missile seekers safely.",
+        use: "Live-fire anti-aircraft gunnery training, radar calibration, and electronic decoys.",
+        specs: ["Examples: DRDO Lakshya, Banshee", "Speed: 300–850 km/h", "Recovery: Parachute"],
+        img: "https://images.unsplash.com/photo-1507582020474-9a35b7d455d9?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/B45309?text=Target+Drone"
+      },
+
+      // Civil & Commercial Categories (5)
+      {
+        category: "civil",
+        badge: "CIVIL // MEDIA",
+        name: "Aerial Cinematography & Broadcast",
+        desc: "Equipped with 3-axis brushless gimbals, large-sensor 4K/8K cinema cameras, and dual-operator controls (one flying, one framing), replacing expensive full-size helicopters for film production and live sports.",
+        use: "Feature films, live stadium broadcasts, tourism documentaries, and real-estate showcases.",
+        specs: ["Resolution: 4K–8K RAW", "Gimbal Stability: ±0.01°", "Transmission: 1080p60 Low-Latency"],
+        img: "https://images.unsplash.com/photo-1521405924368-64c5b84bec60?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Cinema+Gimbal+Drone"
+      },
+      {
+        category: "civil",
+        badge: "CIVIL // AGRITECH",
+        name: "Precision Agriculture (Kisan Drones)",
+        desc: "Ruggedized heavy-lift hexacopters or quadcopters fitted with 10–30 liter tanks, centrifugal atomizing nozzles, and terrain-following radar to spray pesticides and Nano Urea evenly across crops.",
+        use: "Targeted crop spraying, NDVI multispectral plant-health scouting, and seed dispersal.",
+        specs: ["Tank: 10–30 Liters", "Coverage: ~1 acre / 8 min", "Water Saved: Up to 90%"],
+        img: "https://images.unsplash.com/photo-1586771107445-d3ca888129ff?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/047857?text=Precision+Agri+Drone"
+      },
+      {
+        category: "civil",
+        badge: "CIVIL // LOGISTICS",
+        name: "Medical & Last-Mile Delivery",
+        desc: "Autonomous weather-sealed cargo drones that transport time-critical vaccines, blood units, diagnostic samples, and e-commerce parcels over congested roads or mountainous terrain.",
+        use: "Rural clinic resupply, organ/blood transport, and suburban parcel delivery.",
+        specs: ["Payload: 1.5–10 kg", "Drop Mode: Winch / Parachute", "Navigation: BVLOS 5G/GNSS"],
+        img: "https://images.unsplash.com/photo-1473968512647-3e447244af8f?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Delivery+Drone"
+      },
+      {
+        category: "civil",
+        badge: "CIVIL // GEOSPATIAL",
+        name: "Survey, LiDAR & Photogrammetry",
+        desc: "Carries centimeter-accurate RTK/PPK GNSS receivers alongside high-shutter cameras or laser LiDAR scanners to generate 3D digital elevation models, orthomosaic maps, and volumetric mine calculations.",
+        use: "SVAMITVA village mapping, highway/railway alignment, and open-pit mining audits.",
+        specs: ["Accuracy: 2–5 cm RTK", "Output: 3D Point Cloud / DEM", "Efficiency: 10× faster than manual"],
+        img: "https://images.unsplash.com/photo-1506947411487-a56738267384?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=Survey+and+LiDAR+Drone"
+      },
+      {
+        category: "civil",
+        badge: "CIVIL // EMERGENCY",
+        name: "Firefighting & Search-and-Rescue",
+        desc: "Equipped with radiometric thermal-infrared cameras, spotlights, loudspeakers, and fire-retardant ball droppers to locate missing hikers at night or battle high-rise fires safely.",
+        use: "Flood rescue, wildfire hotspot tracking, and hazardous chemical leak assessment.",
+        specs: ["Thermal Sensor: LWIR 640×512", "Ingress Rating: IP55 Weatherproof", "Spotlight: 10,000+ Lumens"],
+        img: "https://images.unsplash.com/photo-1524143986875-3b098d78b363?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/B45309?text=Search+and+Rescue+UAV"
+      }
+    ];
+
+    /* ========================================================================
+       DATA 2: SECTION 4 — 12 ANATOMICAL PARTS OF A DRONE (HOTSPOTS + REAL PHOTOS)
+       ======================================================================== */
+    const dronePartsData = [
+      {
+        num: "01",
+        x: 195, y: 158,
+        name: "Airframe (Chassis)",
+        what: "The structural skeleton—typically molded from woven carbon-fiber composites or reinforced polyamide—that holds all motors, electronics, and payloads together.",
+        does: "Absorbs motor vibrations, protects sensitive avionics during hard landings, and maintains rigid geometric alignment between the rotors.",
+        fact: "Carbon fiber offers roughly 5 times the strength-to-weight ratio of steel while blocking radio waves—which is why antennas must be mounted outside the frame.",
+        img: "https://images.unsplash.com/photo-1507582020474-9a35b7d455d9?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=01.+Carbon+Fiber+Airframe"
+      },
+      {
+        num: "02",
+        x: 115, y: 95,
+        name: "Brushless DC Motors (BLDC)",
+        what: "High-efficiency three-phase electric motors without physical carbon brushes, rated by a 'KV' constant (RPM per volt applied).",
+        does: "Converts electrical energy from the ESCs into high-torque rotational motion to spin the propellers.",
+        fact: "Racing drones use high-KV motors (2,300+ KV) for explosive acceleration, while heavy agricultural drones use low-KV pancake motors (100–400 KV) to swing huge propellers efficiently.",
+        img: "https://images.unsplash.com/photo-1559827260-dc66d52bef19?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=02.+Brushless+DC+Motor"
+      },
+      {
+        num: "03",
+        x: 405, y: 95,
+        name: "Propellers (CW & CCW)",
+        what: "Twisted airfoil blades defined by two numbers: diameter and pitch (e.g., 10×4.5 inches), manufactured in clockwise (CW) and counter-clockwise (CCW) pairs.",
+        does: "Accelerates air downward to generate vertical thrust according to Bernoulli’s principle and Newton’s third law.",
+        fact: "Folding carbon-polymer propellers reduce transport size by 60% and passively absorb minor impacts without snapping.",
+        img: "https://images.unsplash.com/photo-1527977966376-1c8408f9f108?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=03.+CW+and+CCW+Propellers"
+      },
+      {
+        num: "04",
+        x: 350, y: 132,
+        name: "Electronic Speed Controller (ESC)",
+        what: "A high-current power-switching circuit board connected between the battery, flight controller, and each brushless motor.",
+        does: "Translates low-power digital throttle signals from the flight controller into precisely timed three-phase AC pulses to vary motor RPM thousands of times per second.",
+        fact: "Modern 4-in-1 ESCs support bidirectional DShot telemetry, reporting real-time motor RPM and temperature back to the flight controller.",
+        img: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=04.+Electronic+Speed+Controller"
+      },
+      {
+        num: "05",
+        x: 260, y: 189,
+        name: "Flight Controller (FC)",
+        what: "The central microprocessor brain (often an STM32 ARM Cortex chip) running open-source or proprietary flight stacks like ArduPilot, PX4, or Betaflight.",
+        does: "Fuses sensor data, executes PID stabilization algorithms, manages autonomous GPS waypoints, and triggers failsafe return-to-home routines.",
+        fact: "Even a palm-sized flight controller executes more floating-point control math per second than the guidance computer aboard the Apollo 11 Lunar Module.",
+        img: "https://images.unsplash.com/photo-1555664424-778a1e5e1b48?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=05.+Flight+Controller+Board"
+      },
+      {
+        num: "06",
+        x: 260, y: 242,
+        name: "LiPo / Li-Ion Battery Pack",
+        what: "High-energy-density Lithium-Polymer (LiPo) or Lithium-Ion battery packs configured in series (e.g., 4S = 14.8V, 6S = 22.2V) with a high discharge 'C-rating'.",
+        does: "Supplies instantaneous bursts of high-amperage electrical power to the motors as well as regulated 5V/12V power to onboard computers.",
+        fact: "A 6S 5000mAh LiPo pack can safely deliver over 150 amps of continuous current—nearly 3.3 kilowatts of peak burst power.",
+        img: "https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/B45309?text=06.+LiPo+Battery+Pack"
+      },
+      {
+        num: "07",
+        x: 305, y: 152,
+        name: "GPS / GNSS & Magnetometer Module",
+        what: "A multi-constellation satellite receiver (GPS, GLONASS, Galileo, BeiDou, NavIC) paired with a 3-axis digital compass, usually raised on a mast away from motor wires.",
+        does: "Provides 3D global coordinates for outdoor position hold ('loiter'), autonomous grid mapping, and automated Return-to-Home (RTH).",
+        fact: "Dual-antenna RTK (Real-Time Kinematic) GNSS modules eliminate compass magnetic interference and achieve 2-centimeter positioning accuracy.",
+        img: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=07.+GPS+GNSS+Module"
+      },
+      {
+        num: "08",
+        x: 236, y: 189,
+        name: "IMU (Gyroscope & Accelerometer)",
+        what: "A microscopic MEMS (Micro-Electro-Mechanical Systems) sensor chip mounted on vibration-damping silicone grommets inside the flight controller.",
+        does: "Measures angular rotation rates (pitch, roll, yaw) via the gyroscope and linear acceleration/gravity direction via the accelerometer.",
+        fact: "Dual-redundant IMUs on enterprise drones allow the flight controller to instantaneously switch sensors mid-flight if vibration causes one gyro to drift.",
+        img: "https://images.unsplash.com/photo-1517077304055-6e89abbf09b0?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=08.+MEMS+IMU+Sensor"
+      },
+      {
+        num: "09",
+        x: 260, y: 116,
+        name: "Camera & 3-Axis Motorized Gimbal",
+        what: "An optical, thermal, or multispectral imaging sensor suspended on three tiny direct-drive brushless gimbal motors.",
+        does: "Actively counter-rotates against every pitch, roll, and yaw movement of the airframe so video and mapping photos remain horizon-level and blur-free.",
+        fact: "A 3-axis gimbal stabilizes the camera to within ±0.01 degrees—even while the drone tilts 35 degrees into a 40 km/h headwind.",
+        img: "https://images.unsplash.com/photo-1521405924368-64c5b84bec60?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=09.+3-Axis+Camera+Gimbal"
+      },
+      {
+        num: "10",
+        x: 298, y: 304,
+        name: "Transmitter & Receiver (RC + Telemetry)",
+        what: "A two-way radio system operating on 2.4 GHz, 5.8 GHz, or sub-GHz (868/915 MHz) bands using protocols like ExpressLRS, Crossfire, or MAVLink.",
+        does: "Receives pilot control sticks from the ground controller while transmitting live battery voltage, altitude, GPS coordinates, and HD video back to the operator.",
+        fact: "Sub-GHz 900 MHz control links diffract around hills and trees far better than 5.8 GHz signals, enabling reliable long-range telemetry.",
+        img: "https://images.unsplash.com/photo-1504890001746-a9a68eda46e2?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=10.+RC+Transmitter+and+Receiver"
+      },
+      {
+        num: "11",
+        x: 222, y: 134,
+        name: "Obstacle & Terrain Sensors",
+        what: "An array of downward ultrasonic/ToF rangefinders, optical-flow cameras, stereo vision pairs, and 360° solid-state LiDAR sensors.",
+        does: "Detects wires, tree branches, and buildings in real time to brake or route around obstacles, and holds exact altitude above uneven crops.",
+        fact: "Downward optical-flow sensors track floor texture patterns like an optical computer mouse, letting drones hover rock-steady indoors without GPS.",
+        img: "https://images.unsplash.com/photo-1579829366248-204fe8413f31?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/0369A1?text=11.+Obstacle+Vision+Sensors"
+      },
+      {
+        num: "12",
+        x: 260, y: 280,
+        name: "Mission Payload Module",
+        what: "A modular quick-release mount beneath the fuselage engineered to carry task-specific equipment.",
+        does: "Transforms one standard airframe into multiple tools—carrying agricultural spray tanks, LiDAR pods, parcel winches, or emergency loudspeakers.",
+        fact: "Universal payload interfaces (like DJI SkyPort or MAVLink Payload SDK) provide standardized power, data, and mechanical locks in seconds.",
+        img: "https://images.unsplash.com/photo-1586771107445-d3ca888129ff?auto=format&fit=crop&w=900&q=85",
+        fallback: "https://placehold.co/600x360/EBF1F8/B45309?text=12.+Mission+Payload+Module"
+      }
+    ];
+
+    /* ========================================================================
+       DATA 3: SECTION 6 — MARKET GROWTH DATASETS (GLOBAL VS INDIA)
+       ======================================================================== */
+    const marketDatasets = {
+      global: {
+        title: "Global Drone Market Size ($ Billion USD)",
+        color: "#0284C7",
+        accent: "#D97706",
+        years: ["2022", "2023", "2024", "2025", "2026E", "2028P", "2030P"],
+        values: [30.6, 35.2, 40.8, 47.4, 55.1, 73.2, 95.8]
+      },
+      india: {
+        title: "Indian Drone Ecosystem Market Size ($ Billion USD)",
+        color: "#D97706",
+        accent: "#0284C7",
+        years: ["2022", "2023", "2024", "2025", "2026E", "2028P", "2030P"],
+        values: [0.45, 0.62, 0.85, 1.15, 1.52, 2.45, 3.85]
+      }
+    };
+
+    /* ========================================================================
+       INITIALIZE ALL INTERACTIVE COMPONENTS ON DOM READY
+       ======================================================================== */
+    document.addEventListener("DOMContentLoaded", () => {
+      renderDroneTypes("all");
+      initDroneAnatomy();
+      renderMarketChart("global");
+      initScrollObservers();
+      initNavigationAndSearch();
+    });
+
+    /* ------------------------------------------------------------------------
+       A. RENDER & FILTER DRONE TYPES WITH REAL PHOTOGRAPHS (SECTION 3)
+       ------------------------------------------------------------------------ */
+    function renderDroneTypes(filterCat) {
+      const grid = document.getElementById("drone-types-grid");
+      const filtered = filterCat === "all"
+        ? droneTypesData
+        : droneTypesData.filter(item => item.category === filterCat);
+
+      grid.innerHTML = filtered.map(item => `
+        <article class="hud-card hud-brackets p-4 flex flex-col justify-between space-y-3 bg-white">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="hud-label text-[10px]">${item.badge}</span>
+              <span class="w-2 h-2 rounded-full ${item.category === 'military' ? 'bg-[#D97706]' : 'bg-[#0284C7]'}"></span>
+            </div>
+            <div class="img-zoom-wrap border border-slate-200 mb-3 shadow-sm" onclick="openLightbox('${item.name.replace(/'/g, "\\'")}', '${item.desc.replace(/'/g, "\\'")}', '${item.img}')">
+              <img
+                src="${item.img}"
+                alt="${item.name} photograph"
+                class="w-full h-40 object-cover"
+                loading="lazy"
+                onerror="this.onerror=null;this.src='${item.fallback}';"
+              />
+            </div>
+            <h3 class="font-hud text-lg font-bold text-slate-900 leading-snug mb-1.5">${item.name}</h3>
+            <p class="text-xs sm:text-sm text-slate-700 leading-relaxed mb-2.5">${item.desc}</p>
+          </div>
+          <div class="space-y-2 pt-2 border-t border-slate-200">
+            <p class="text-xs text-slate-700"><strong class="text-[#B45309] font-hud uppercase">Typical Use:</strong> ${item.use}</p>
+            <div class="flex flex-wrap gap-1.5">
+              ${item.specs.map(spec => `<span class="px-2 py-0.5 rounded bg-[#F4F7FB] border border-slate-300 text-[11px] font-hud font-semibold text-slate-800">${spec}</span>`).join("")}
+            </div>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    document.querySelectorAll(".type-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".type-btn").forEach(b => {
+          b.classList.remove("active", "bg-[#0284C7]", "text-white");
+          b.classList.add("bg-white", "border", "border-slate-300", "text-slate-700");
+        });
+        btn.classList.add("active", "bg-[#0284C7]", "text-white");
+        btn.classList.remove("bg-white", "border", "border-slate-300", "text-slate-700");
+        renderDroneTypes(btn.dataset.cat);
+      });
+    });
+
+    /* ------------------------------------------------------------------------
+       B. ERA FILTER FOR HISTORY TIMELINE (SECTION 2)
+       ------------------------------------------------------------------------ */
+    document.querySelectorAll(".era-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".era-btn").forEach(b => {
+          b.classList.remove("active", "bg-[#0284C7]", "text-white");
+          b.classList.add("bg-white", "border", "border-slate-300", "text-slate-700");
+        });
+        btn.classList.add("active", "bg-[#0284C7]", "text-white");
+        btn.classList.remove("bg-white", "border", "border-slate-300", "text-slate-700");
+
+        const era = btn.dataset.era;
+        document.querySelectorAll(".timeline-item").forEach(item => {
+          item.style.display = (era === "all" || item.dataset.era === era) ? "block" : "none";
+        });
+      });
+    });
+
+    /* ------------------------------------------------------------------------
+       C. INTERACTIVE 12-HOTSPOT DRONE ANATOMY (SECTION 4 — LIGHT THEME)
+       ------------------------------------------------------------------------ */
+    let activePartIndex = 4; // Start on 05. Flight Controller
+
+    function initDroneAnatomy() {
+      const nodesGroup = document.getElementById("hotspot-nodes");
+      const dirGrid = document.getElementById("parts-directory-grid");
+
+      // Render SVG Hotspots
+      nodesGroup.innerHTML = dronePartsData.map((part, idx) => `
+        <g class="drone-hotspot" data-idx="${idx}" transform="translate(${part.x}, ${part.y})" role="button" tabindex="0" aria-label="Inspect ${part.name}">
+          <circle r="15" fill="#0284C7" fill-opacity="0.22" class="hotspot-ping" />
+          <circle r="13" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.2" class="hotspot-circle" />
+          <text y="4" fill="#0F172A" font-family="Orbitron, sans-serif" font-size="9" font-weight="700" text-anchor="middle" class="hotspot-text">${part.num}</text>
+        </g>
+      `).join("");
+
+      // Attach click, hover & keyboard events to hotspot nodes
+      nodesGroup.querySelectorAll(".drone-hotspot").forEach(node => {
+        const idx = parseInt(node.dataset.idx, 10);
+        node.addEventListener("click", () => selectDronePart(idx));
+        node.addEventListener("mouseenter", () => selectDronePart(idx));
+        node.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectDronePart(idx);
+          }
+        });
+      });
+
+      // Render Complete 12-Part Directory Cards (With Real Hardware Photos)
+      dirGrid.innerHTML = dronePartsData.map((part, idx) => `
+        <div id="part-card-${idx}" onclick="selectDronePart(${idx}); document.getElementById('sec-parts').scrollIntoView({behavior:'smooth'});" class="hud-card p-4 cursor-pointer space-y-2 bg-white flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-display text-xs font-bold text-[#0284C7]">NODE ${part.num} // ${part.name.toUpperCase()}</span>
+              <span class="text-[10px] font-hud font-bold text-[#D97706]">INSPECT ↑</span>
+            </div>
+            <div class="overflow-hidden rounded-md border border-slate-200 mb-2.5 bg-slate-100">
+              <img
+                src="${part.img}"
+                alt="${part.name} hardware photo"
+                class="w-full h-32 object-cover hover:scale-105 transition duration-300"
+                loading="lazy"
+                onerror="this.onerror=null;this.src='${part.fallback}';"
+              />
+            </div>
+            <p class="text-xs text-slate-700 mb-1.5"><strong class="text-slate-950">What it is:</strong> ${part.what}</p>
+            <p class="text-xs text-slate-700"><strong class="text-[#0369A1]">What it does:</strong> ${part.does}</p>
+          </div>
+          <p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5 mt-2">
+            <strong>Tech Fact:</strong> ${part.fact}
+          </p>
+        </div>
+      `).join("");
+
+      document.getElementById("prev-part-btn").addEventListener("click", () => {
+        selectDronePart((activePartIndex - 1 + dronePartsData.length) % dronePartsData.length);
+      });
+      document.getElementById("next-part-btn").addEventListener("click", () => {
+        selectDronePart((activePartIndex + 1) % dronePartsData.length);
+      });
+
+      selectDronePart(activePartIndex);
+    }
+
+    function selectDronePart(idx) {
+      activePartIndex = idx;
+      const part = dronePartsData[idx];
+
+      // Update active styling on SVG circles
+      document.querySelectorAll(".drone-hotspot").forEach((node, i) => {
+        const circle = node.querySelector(".hotspot-circle");
+        const txt = node.querySelector(".hotspot-text");
+        if (i === idx) {
+          circle.setAttribute("fill", "#D97706");
+          circle.setAttribute("stroke", "#0F172A");
+          txt.setAttribute("fill", "#FFFFFF");
+        } else {
+          circle.setAttribute("fill", "#FFFFFF");
+          circle.setAttribute("stroke", "#0284C7");
+          txt.setAttribute("fill", "#0F172A");
+        }
+      });
+
+      // Update active readout panel with real hardware photo
+      document.getElementById("active-node-label").textContent = `${part.num}. ${part.name.toUpperCase()}`;
+      document.getElementById("part-counter").textContent = `PART ${part.num} / 12`;
+
+      document.getElementById("part-detail-panel").innerHTML = `
+        <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+          <span class="px-2.5 py-0.5 rounded bg-amber-100 text-[#B45309] font-display text-xs font-bold">SUBSYSTEM ${part.num}</span>
+          <span class="hud-label text-[11px]">TELEMETRY VERIFIED</span>
+        </div>
+        <h3 class="font-display text-xl font-bold text-slate-900">${part.name}</h3>
+        <div class="img-zoom-wrap border border-slate-200 shadow-sm" onclick="openLightbox('Subsystem ${part.num}: ${part.name.replace(/'/g, "\\'")}', '${part.what.replace(/'/g, "\\'")}', '${part.img}')">
+          <img
+            src="${part.img}"
+            alt="${part.name} close-up photograph"
+            class="w-full h-36 object-cover"
+            onerror="this.onerror=null;this.src='${part.fallback}';"
+          />
+        </div>
+        <div class="space-y-2 text-xs sm:text-sm text-slate-700">
+          <div class="bg-[#F4F7FB] p-2.5 rounded border border-slate-200">
+            <span class="hud-label text-[10px] block mb-0.5">WHAT IT IS</span>
+            ${part.what}
+          </div>
+          <div class="bg-[#F4F7FB] p-2.5 rounded border border-slate-200">
+            <span class="hud-label text-[10px] block mb-0.5">WHAT IT DOES</span>
+            ${part.does}
+          </div>
+          <div class="bg-amber-50 p-2.5 rounded border border-amber-300 text-amber-950">
+            <span class="hud-label hud-label-amber text-[10px] block mb-0.5">TECHNICAL / FUN FACT</span>
+            ${part.fact}
+          </div>
+        </div>
+      `;
+    }
+
+    /* ------------------------------------------------------------------------
+       D. INTERACTIVE MARKET GROWTH BAR + LINE CHART (SECTION 6 — LIGHT THEME)
+       ------------------------------------------------------------------------ */
+    function renderMarketChart(mode) {
+      const data = marketDatasets[mode];
+      const svg = document.getElementById("market-chart-svg");
+      const maxVal = Math.max(...data.values) * 1.18;
+      const chartTop = 34;
+      const chartBottom = 210;
+      const chartHeight = chartBottom - chartTop;
+      const startX = 68;
+      const gapX = 86;
+
+      let markup = `
+        <text x="16" y="20" fill="${data.color}" font-family="Orbitron, sans-serif" font-size="11" font-weight="700">${data.title}</text>
+      `;
+
+      // Horizontal Gridlines
+      for (let i = 0; i <= 4; i++) {
+        const y = chartBottom - (chartHeight * (i / 4));
+        const val = ((maxVal * i) / 4).toFixed(mode === "india" ? 1 : 0);
+        markup += `
+          <line x1="50" y1="${y}" x2="655" y2="${y}" stroke="#94A3B8" stroke-opacity="0.35" stroke-dasharray="4 4" />
+          <text x="42" y="${y + 4}" fill="#475569" font-family="monospace" font-size="10" font-weight="700" text-anchor="end">$${val}B</text>
+        `;
+      }
+
+      // Compute points for Bars & Connecting Trendline
+      const points = data.values.map((val, idx) => {
+        const x = startX + idx * gapX;
+        const barH = (val / maxVal) * chartHeight;
+        const y = chartBottom - barH;
+        return { x, y, barH, val, year: data.years[idx] };
+      });
+
+      // Bars
+      points.forEach(p => {
+        markup += `
+          <rect x="${p.x - 18}" y="${p.y}" width="36" height="${p.barH}" rx="4" fill="${data.color}" fill-opacity="0.22" stroke="${data.color}" stroke-width="1.8" />
+          <text x="${p.x}" y="${chartBottom + 18}" fill="#0F172A" font-family="Rajdhani, sans-serif" font-size="12" font-weight="700" text-anchor="middle">${p.year}</text>
+        `;
+      });
+
+      // Trendline Path
+      const pathD = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+      markup += `<path d="${pathD}" fill="none" stroke="${data.accent}" stroke-width="2.5" />`;
+
+      // Data Nodes & Value Labels
+      points.forEach(p => {
+        markup += `
+          <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#FFFFFF" stroke="${data.accent}" stroke-width="2.5" />
+          <text x="${p.x}" y="${p.y - 10}" fill="#0F172A" font-family="Orbitron, sans-serif" font-size="10" font-weight="700" text-anchor="middle">$${p.val}B</text>
+        `;
+      });
+
+      svg.innerHTML = markup;
+    }
+
+    document.getElementById("chart-mode-global").addEventListener("click", (e) => {
+      document.querySelectorAll(".chart-toggle").forEach(b => {
+        b.className = "chart-toggle px-3 py-1.5 rounded text-xs font-hud font-bold uppercase bg-slate-100 border border-slate-300 text-slate-700";
+      });
+      e.target.className = "chart-toggle px-3 py-1.5 rounded text-xs font-hud font-bold uppercase bg-[#0284C7] text-white";
+      renderMarketChart("global");
+    });
+
+    document.getElementById("chart-mode-india").addEventListener("click", (e) => {
+      document.querySelectorAll(".chart-toggle").forEach(b => {
+        b.className = "chart-toggle px-3 py-1.5 rounded text-xs font-hud font-bold uppercase bg-slate-100 border border-slate-300 text-slate-700";
+      });
+      e.target.className = "chart-toggle px-3 py-1.5 rounded text-xs font-hud font-bold uppercase bg-[#D97706] text-white";
+      renderMarketChart("india");
+    });
+
+    /* ------------------------------------------------------------------------
+       E. SCROLL REVEAL, ANIMATED STAT COUNTERS, PROGRESS BAR & ACTIVE TOC
+       ------------------------------------------------------------------------ */
+    function initScrollObservers() {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            entry.target.querySelectorAll(".stat-counter").forEach(counter => {
+              if (!counter.dataset.animated) {
+                animateCounter(counter);
+                counter.dataset.animated = "true";
+              }
+            });
+          }
+        });
+      }, { threshold: 0.12 });
+
+      document.querySelectorAll(".reveal-section").forEach(sec => observer.observe(sec));
+
+      const progressBar = document.getElementById("scroll-progress");
+      const readPercent = document.getElementById("read-percent");
+      const backToTop = document.getElementById("back-to-top");
+      const sections = document.querySelectorAll(".article-section");
+      const tocLinks = document.querySelectorAll(".toc-link");
+
+      window.addEventListener("scroll", () => {
+        const scrollTop = window.scrollY;
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const pct = docHeight > 0 ? Math.min(100, Math.round((scrollTop / docHeight) * 100)) : 0;
+
+        progressBar.style.width = `${pct}%`;
+        readPercent.textContent = `${pct}%`;
+
+        if (scrollTop > 480) {
+          backToTop.classList.remove("hidden");
+        } else {
+          backToTop.classList.add("hidden");
+        }
+
+        let currentId = "";
+        sections.forEach(sec => {
+          const top = sec.offsetTop - 150;
+          if (scrollTop >= top) {
+            currentId = sec.getAttribute("id");
+          }
+        });
+
+        tocLinks.forEach(link => {
+          link.classList.toggle("active", link.getAttribute("href") === `#${currentId}`);
+        });
+      });
+
+      backToTop.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    function animateCounter(el) {
+      const target = parseFloat(el.dataset.target);
+      const prefix = el.dataset.prefix || "";
+      const suffix = el.dataset.suffix || "";
+      const duration = 1300;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(target * eased);
+        el.textContent = `${prefix}${current}${suffix}`;
+        if (progress < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    /* ------------------------------------------------------------------------
+       F. LIVE SECTION SEARCH FILTER, MOBILE TOC TOGGLE & REAL PHOTO LIGHTBOX
+       ------------------------------------------------------------------------ */
+    function initNavigationAndSearch() {
+      const searchInput = document.getElementById("article-search");
+      const clearBtn = document.getElementById("clear-search");
+      const statusBanner = document.getElementById("search-status");
+      const statusText = document.getElementById("search-status-text");
+      const resetBtn = document.getElementById("reset-filter-btn");
+      const sections = document.querySelectorAll(".article-section");
+
+      function applyFilter(query) {
+        const q = query.trim().toLowerCase();
+        if (!q) {
+          sections.forEach(s => s.style.display = "block");
+          clearBtn.classList.add("hidden");
+          statusBanner.classList.add("hidden");
+          return;
+        }
+
+        clearBtn.classList.remove("hidden");
+        let matchCount = 0;
+
+        sections.forEach(sec => {
+          const text = sec.textContent.toLowerCase();
+          const matched = text.includes(q);
+          sec.style.display = matched ? "block" : "none";
+          if (matched) matchCount++;
+        });
+
+        statusBanner.classList.remove("hidden");
+        statusText.textContent = matchCount > 0
+          ? `Filter active for "${query}": ${matchCount} section(s) matched.`
+          : `No sections matched "${query}". Try keywords like "DGCA", "LiPo", "Predator", or "VTOL".`;
+      }
+
+      searchInput.addEventListener("input", (e) => applyFilter(e.target.value));
+      clearBtn.addEventListener("click", () => {
+        searchInput.value = "";
+        applyFilter("");
+      });
+      resetBtn.addEventListener("click", () => {
+        searchInput.value = "";
+        applyFilter("");
+      });
+
+      const toggleToc = document.getElementById("toggle-toc");
+      const tocList = document.getElementById("toc-list");
+      toggleToc.addEventListener("click", () => {
+        tocList.classList.toggle("hidden");
+      });
+
+      const modal = document.getElementById("lightbox-modal");
+      document.getElementById("close-lightbox").addEventListener("click", () => modal.classList.add("hidden"));
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.classList.add("hidden");
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") modal.classList.add("hidden");
+      });
+    }
+
+    function openLightbox(title, caption, imgUrl) {
+      const modal = document.getElementById("lightbox-modal");
+      document.getElementById("lightbox-title").textContent = title;
+      document.getElementById("lightbox-caption").textContent = caption;
+      const visualContainer = document.getElementById("lightbox-visual");
+
+      if (imgUrl) {
+        visualContainer.innerHTML = `
+          <img
+            src="${imgUrl}"
+            alt="${title}"
+            class="w-full max-h-[65vh] object-contain"
+            onerror="this.onerror=null;this.src='https://placehold.co/900x520/EBF1F8/0369A1?text=${encodeURIComponent(title)}';"
+          />
+        `;
+      } else {
+        visualContainer.innerHTML = `
+          <div class="p-8 text-center text-slate-600 font-hud">
+            Visual schematic inspection verified.
+          </div>
+        `;
+      }
+      modal.classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>
